@@ -1,5 +1,38 @@
 # Mali-Ba to-do
 
+## NEXT STEPS (written 2026-10-20, when the user left)
+
+State: D042 finished. Its head-to-head with D041 was a tie: D042, playing as A, won
+169/498 = 0.339 (95% CI 0.299-0.382; 0.333 = equal strength). The match recorded probe
+v4 at `/media/robp/UD/Projects/open_spiel/value_probe_set_v4.npz` (10,832 positions,
+501 games). D042 on probe v4: top-pick 55.5%, early 41.7% / mid 48.3% / late 70.7%,
+calibration -0.044, balanced 55.5%. These figures can't be compared with probe v3's
+~76%: the set is different. pyspiel is rebuilt on both machines (goods choices and
+region bindings).
+
+1. **Finish the probe comparison.** Run D041 and D036 through probe v4 in the same command:
+   `python value_probe.py --agents mali_ba_agent_vD041.weights.h5 mali_ba_agent_vD042.weights.h5 mali_ba_agent_vD036.weights.h5 --positions /media/robp/UD/Projects/open_spiel/value_probe_set_v4.npz`
+   D041 and D042 played these games, so they have a home advantage on this set;
+   D036's numbers are not directly comparable with theirs.
+2. **Optional: D042 vs D036 head-to-head** (`ab_eval.py`), to check for slow drift
+   across several runs.
+3. **D043.** D042 tied D041, so take the plan in "Value head: search value in the
+   target" below: mix the search's root value into the value target (lam = 0.5, ini
+   `value_target_search_weight`). Before writing it, check what D042 changed. Halving
+   the learning rate at a plateau is the fallback.
+4. **Check the new build (game server):**
+   - `PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.play.test_goods_choices`
+     should end with `ok`;
+   - `python -m mali_ba.play.test_goods` should still say the set points match the engine;
+   - restart the server: `/api/board` should report `regions_source: "engine"` with 6
+     regions of 9, 9, 18, 12, 15 and 19 hexes;
+   - a manual game in the web client and in pygame: the upgrade payment and income
+     prompts appear, each with its set-point effect, and the bots never stop to choose.
+5. **Rules decisions (the user's).** Points vs racing, a cap on routes, a meeple clock,
+   and single or 3-4 trade networks. The analysis is in the Claude Doc "Mali-ba: trade
+   routes and board pressure"
+   (https://claude.ai/code/artifact/c0315932-ab64-4ac6-af6d-b9fb8803f91a).
+
 ## FIRST: desktop memory errors (added 2026-10-11)
 
 **Status 2026-10-19: no recurrence.** No machine-check errors in the kernel logs since
@@ -275,15 +308,15 @@ placement is a turn), End Game with confirmation, the ini rule
 a hex menu before upgrades and mancala starts, centers drawn larger, city names behind
 the pieces (Show City Names), Show Regions. Both clients get every change.
 
-- **Build pending (after D042):** region bindings (5d65fc7, `games_mali_ba.cc`). Until
-  then the server reads the regions from the ini (`regions_source: "ini"` in
-  `/api/board`). After the build, restart the server and check that `/api/board` says
+- **Built 2026-10-20:** region bindings (5d65fc7, `games_mali_ba.cc`). Not yet
+  checked (Next steps, item 4). Before the build the server read the regions from the ini (`regions_source: "ini"` in
+  `/api/board`). Restart the server and check that `/api/board` says
   `regions_source: "engine"` with 6 regions of 9, 9, 18, 12, 15 and 19 hexes.
 - **Goods display (done 2026-10-19):** each player's row shows set points, goods,
   region pips and routes; a click opens a goods drawer over the board (sets, each
   good's city/region and "if spent" cost, rare-good regions). `play/goods.py`, checked
   against the engine's set scoring by `play/test_goods.py`.
-- **Choosing payments and income (written 2026-10-20; needs a build, then
+- **Choosing payments and income (written 2026-10-20; built 2026-10-20, not yet tested:
   `python -m mali_ba.play.test_goods_choices`).** Human seats choose which goods pay
   for an upgrade (1 rare, or 3 common one at a time) and which goods to take as income
   where the rules give a choice, each option labelled with its set-point effect. Engine:
