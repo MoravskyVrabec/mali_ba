@@ -2,6 +2,7 @@
 // Serialization functionality -- Deserialization is at the Game level
 
 #include "open_spiel/games/mali_ba/mali_ba_state.h"
+#include "open_spiel/games/mali_ba/mali_ba_game.h"   // GetGame()->GetRules()
 #include "open_spiel/games/mali_ba/mali_ba_common.h"
 #include "open_spiel/games/mali_ba/hex_grid.h"
 
