@@ -1,4 +1,22 @@
-OMP_NUM_THREADS=1 TF_NUM_INTRAOP_THREADS=1 TF_NUM_INTEROP_THREADS=1 python remote_actors.py --server_host 100.92.31.37 --server_port 50000 --num_actors 16 --actor_id_start 200000 --cpu_only
+python ab_eval.py --agent_a mali_ba_agent_vD042.weights.h5 --agent_b mali_ba_agent_vD041.weights.h5     --mover_relative_a --mover_relative_b --uct_c 0.5 --guidance_blend_normalized --heuristic_weight 0.0  --record_positions /media/robp/UD/Projects/open_spiel/value_probe_set_v4.npz   --sims 300 --games 501 --workers 32 --config_file $PWD/mali_ba.ini 2>&1 | tee ab_D042rel_vs_D041rel_u05_h0.log
+
+value_probe.py --positions /media/robp/UD/Projects/open_spiel/value_probe_set_v4.npz  --agents mali_ba_agent_vD042.weights.h5
+===================================================
+From the open_spiel directory:
+- cd /media/robp/UD/Projects/open_spiel
+- PYTHONPATH=build/python:open_spiel/python/games:. ~/miniconda3/envs/mali_ba/bin/python -m mali_ba.play.server --host 0.0.0.0
+- Then open http://localhost:8765/ in a browser. From another machine, use the desktop's IP address instead of localhost.
+* When it starts, it should print rules from …/mali_ba.ini, with block_consecutive_income = false. That confirms human games allow taking income twice in a row.
+* If the old server is still running, stop it first with Ctrl+C in its terminal; otherwise the new one can't use port 8765.
+===================================================
+LD_LIBRARY_PATH=$(python -c "import glob,os,importlib.util; r=list(importlib.util.find_spec('nvidia').submodule_search_locations)[0]; print(':'.join(sorted(glob.glob(os.path.join(r,'*','lib')))))") python remote_actors.py --server_host 192.168.0.102 --server_port 50000 --num_actors 30 --inference_max_batch 34  --authkey malibatraining2024 --inference_server  2>&1 | tee trainD015.log
+===================================================
+cd /media/robp/UD/Projects/mali_ba && git push origin main
+===================================================
+# 2 model head to head
+python ab_eval.py --agent_a mali_ba_agent_vD014.weights.h5 --agent_b mali_ba_agent_vD013.weights.h5 --sims 300 --games 501 --workers 64 --config_file $PWD/mali_ba.ini > ab_D014_vs_D013.log 2>&1
+# 1 model head to head different heuristic guidance
+
 ==================================================
 gcloud compute instances list --project=mali-ba-training  --format="table(name,zone.basename(),status,scheduling.provisioningModel)"
 =================================================================
@@ -7,7 +25,6 @@ tail -f ~/Downloads/train_run7.log | grep -m1 'Bootstrap phase complete'
 python train_mali_ba.py   --config_file mali_ba.ini   --num_actors 4   --num_episodes 2000   --bootstrap_episodes 500   --max_simulations 200   --mcts_sample_fraction 0.8   --replay_buffer_size 10000   --batch_size 128   --learning_rate 0.0002  --distributed   --remote_actors 24   --queue_port 50000  --save_model_path mali_ba_agent_v3.weights.h5   --save_every 10   2>&1 | tee ~/Downloads/train_run09.log
 =================================================================
 rsync -avzL --exclude='__pycache__' --exclude='*.pyc' --exclude='build/' --exclude='*.h5' --exclude='*.gz*' --exclude='*.log' --exclude='.git/objects/'  /media/robp/UD/Projects/open_spiel/   robp@192.168.0.241:/home/robp/Projects/open_spiel/
-
  =================================================================
   cd /home/robp/Projects/open_spiel/open_spiel/python/games/mali_ba
 
