@@ -91,7 +91,7 @@ def describe_action(state, action, state_json, goods_list, rare_list=()):
         d.update(kind="place_token", hex=list(h), label=f"Place a token on {_hex_str(h)}")
     elif name.startswith("StartMancala_"):
         h = parse_hex(name)
-        d.update(kind="start_mancala", hex=list(h), label=f"Start a mancala from {_hex_str(h)}")
+        d.update(kind="start_mancala", hex=list(h), label=f"Start a mancala from {_hex_str(h)}", key="S")
     elif name.startswith("MancalaDir_"):
         k = int(name.split("_")[1])
         here = parse_hex((state_json.get("midTurnState") or {}).get("mancalaHex"))
@@ -101,7 +101,7 @@ def describe_action(state, action, state_json, goods_list, rare_list=()):
                  label=(f"Continue the mancala to {_hex_str(to)}" if to
                         else f"Continue the mancala {DIRECTION_NAMES[k]}"))
     elif name == "PlacePost":
-        d.update(kind="place_post", label="Place a trading post here")
+        d.update(kind="place_post", label="Place a trading post here", key="P")
     elif name.startswith("PayGood_"):
         k = int(name.split("_")[1])
         good = goods_list[k] if 0 <= k < len(goods_list) else f"good {k}"
@@ -135,6 +135,7 @@ def describe_action(state, action, state_json, goods_list, rare_list=()):
             label = "Stop here (no further move possible)"
         elif "OPTIONAL_POST" in phase:
             label = "Don't place a post"
+            d["key"] = "D"
         elif "OPTIONAL_ROUTE" in phase or "ROUTE" in phase:
             label = "Don't declare a trade route"
         else:

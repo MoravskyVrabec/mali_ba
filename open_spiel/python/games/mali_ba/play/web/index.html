@@ -82,7 +82,7 @@ h2 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); text-transform: u
 .modalbtns { display: flex; gap: 10px; justify-content: flex-end; }
 button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 #turnctl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#turnctl button { padding: 9px 10px; font-weight: 600; }
+#turnctl button { padding: 9px 6px; font-weight: 600; white-space: nowrap; }
 #turnctl button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
 #completebtn:not(:disabled) { background: #2f7d32; border-color: #2f7d32; }
 #history div { display: flex; gap: 6px; align-items: center; }
@@ -148,12 +148,12 @@ svg text { pointer-events: none; }
     <div id="boardtools">
       <button id="lobbybtn" title="Back to the game list">&larr; Games</button>
       <button id="viewbtn" class="hidden" title="Switch between the 3D table and the flat 2D board">3D</button>
-      <button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">&minus;</button>
-      <button id="zfit" title="Fit the board">Fit</button>
-      <button id="topbtn" title="Look straight down, or back (T)">Top</button>
-      <button id="routesbtn" title="Show or hide trade routes">Routes</button>
-      <button id="regionsbtn" class="hidden" title="Outline each region in its own colour (borders between regions in grey)">Show Regions</button>
-      <button id="namesbtn" title="City names in front of the pieces (off: behind them, so pieces stay visible)">Show City Names</button>
+      <button id="zin" title="Zoom in (+)">+</button><button id="zout" title="Zoom out (&minus;)">&minus;</button>
+      <button id="zfit" title="Fit the board (F)">Fit (F)</button>
+      <button id="topbtn" title="Look straight down, or back (T)">Top (T)</button>
+      <button id="routesbtn" title="Show or hide trade routes (U)">Routes (U)</button>
+      <button id="regionsbtn" class="hidden" title="Outline each region in its own colour (borders between regions in grey) (G)">Show Regions (G)</button>
+      <button id="namesbtn" title="City names in front of the pieces (off: behind them, so pieces stay visible) (Y)">Show City Names (Y)</button>
     </div>
     <div id="result" class="hidden"></div>
     <div id="hexmenu" class="hidden" role="menu"></div>
@@ -167,8 +167,8 @@ svg text { pointer-events: none; }
     <div id="status" class="small"></div>
     <div id="prompt"></div>
     <div id="turnctl" class="hidden">
-      <button id="restartbtn" title="Put the game back to the start of your turn">Restart Turn</button>
-      <button id="completebtn" class="primary" title="Pass play to the next player (Enter)">Complete Turn</button>
+      <button id="restartbtn" title="Put the game back to the start of your turn (R)">Restart Turn (R)</button>
+      <button id="completebtn" class="primary" title="Pass play to the next player (C or Enter)">Complete Turn (C)</button>
     </div>
     <div id="moves"></div>
     <div id="hover" class="small muted"></div>
@@ -208,6 +208,19 @@ window.dispatchEvent(new Event("mb3d-ready"));
 <script>
 "use strict";
 const PROTOCOL = 2;
+// Filled in by the server (client_version() in server.py). When the server reports a
+// different one, its client files have changed: reload, so an open tab never keeps
+// running old code. (A server restart alone doesn't reload a page that stays open.)
+const CLIENT_VERSION = "%%CLIENT_VERSION%%";
+function checkClientVersion(info) {
+  if (info && info.client_version && !CLIENT_VERSION.includes("%%") && info.client_version !== CLIENT_VERSION) {
+    console.info("Client files changed on the server; reloading.");
+    location.reload();
+    return true;
+  }
+  return false;
+}
+const recheckClient = () => api("GET", "/api/info").then(checkClientVersion).catch(() => {});
 // Earthy West African tones: terracotta, indigo, ochre, malachite, kola. The first three
 // differ in lightness as well as hue, so they stay apart for colour-blind players.
 // (pygame_client.py keeps its own colours: the restyle is web-only.)
@@ -270,6 +283,7 @@ async function showLobby() {
 }
 async function refreshGames() {
   if ($("lobby").classList.contains("hidden")) return;
+  recheckClient();
   try {
     const games = await api("GET", "/api/games");
     const mine = store("maliba.tokens") || {};
@@ -363,6 +377,7 @@ function status(msg) { $("status").textContent = msg || ""; }
 function onMessage(seat, m) {
   if (!G) return;
   if (m.type === "welcome") {
+    recheckClient();                     // a (re)connection, e.g. after a server restart
     if (m.protocol !== PROTOCOL) status(`Server protocol ${m.protocol}; this page speaks ${PROTOCOL}.`);
     if (!G.cfg) { G.cfg = m.board_config; G.validKeys = new Set(G.cfg.valid_hexes.map(key));
                   G.cityAt = {}; for (const c of G.cfg.cities) G.cityAt[key(c.location)] = c; fit(); syncRegionsBtn(); }
@@ -395,6 +410,7 @@ function pickView() {
     if (!routeMoves().length) G.filter.clear();
     if (before && !before.result && v.result) G.showResult = true;
     render();
+    maybePostMenu(newest);
   }
 }
 const myMoves = () => (G && G.view && G.view.legal_moves) || [];
@@ -416,25 +432,50 @@ function send(m) {
 // on a hex (an upgrade, a mancala start) opens a menu by the hex, even if it is the
 // only choice there, so a costly decision is never made by one stray click.
 const ONE_CLICK = new Set(["mancala_step", "place_token"]);
+// A move's label with its keyboard shortcut, if the server gave it one ("key").
+const keyed = m => m.label + (m.key ? ` (${m.key})` : "");
 function closeHexMenu() { $("hexmenu").classList.add("hidden"); if (G && G.hoverMove && G.menuOpen) { G.hoverMove = null; renderBoard(); } if (G) G.menuOpen = false; }
-function openHexMenu(k, moves, ev) {
+function openHexMenu(k, moves, ev, noFocus) {
   const menu = $("hexmenu"), wrap = $("boardwrap").getBoundingClientRect();
   menu.innerHTML = "";
   for (const m of moves) {
-    const b = document.createElement("button"); b.textContent = m.label;
+    const b = document.createElement("button"); b.textContent = keyed(m);
     b.onclick = e => { e.stopPropagation(); closeHexMenu(); send(m); };
     b.onmouseenter = () => { G.hoverMove = m; renderBoard(); };
     menu.appendChild(b);
   }
-  const c = document.createElement("button"); c.textContent = "Cancel"; c.className = "cancel";
+  const c = document.createElement("button"); c.textContent = "Cancel (Esc)"; c.className = "cancel";
   c.onclick = e => { e.stopPropagation(); closeHexMenu(); };
   menu.appendChild(c);
   menu.classList.remove("hidden");
   const x = Math.min(ev.clientX - wrap.left + 12, wrap.width - menu.offsetWidth - 8);
   const y = Math.min(ev.clientY - wrap.top + 12, wrap.height - menu.offsetHeight - 8);
   menu.style.left = Math.max(8, x) + "px"; menu.style.top = Math.max(8, y) + "px";
-  G.menuOpen = true; G.selHex = k; renderBoard();
-  menu.querySelector("button").focus();
+  G.menuOpen = true; G.menuMoves = moves; G.selHex = k; renderBoard();
+  if (!noFocus) menu.querySelector("button").focus();
+}
+// "Place a trading post?": the same choices as the sidebar, in a menu beside the hex
+// where the post would go (the end of the mancala). Opens by itself once per question
+// (no focus, so a stray Enter can't decline the post); clicking that hex reopens it.
+function postQuestion() {
+  const moves = myMoves();
+  if (!moves.some(m => m.kind === "place_post")) return null;
+  const k = (G.view.board.midTurnState || {}).lastActionHex;
+  return k && G.validKeys.has(k) ? {k, moves: moves.filter(m => m.kind === "place_post" || m.kind === "pass")} : null;
+}
+function hexScreen(k) {
+  if (is3D()) return B3.screenOf(k);
+  const svg = $("board"), c = px(k.split(",").map(Number)), pt = svg.createSVGPoint();
+  pt.x = c[0]; pt.y = c[1];
+  const s = pt.matrixTransform(svg.getScreenCTM());
+  return {clientX: s.x, clientY: s.y};
+}
+function maybePostMenu(seq) {
+  const pq = postQuestion();
+  if (!pq || G.postMenuSeq === seq) return;
+  G.postMenuSeq = seq;
+  const at = hexScreen(pq.k);
+  if (at) openHexMenu(pq.k, pq.moves, at, true);
 }
 function clickHex(k, ev) {
   closeHexMenu();
@@ -446,6 +487,7 @@ function clickHex(k, ev) {
   const here = movesAt(k);
   if (here.length === 1 && ONE_CLICK.has(here[0].kind)) send(here[0]);
   else if (here.length) openHexMenu(k, here, ev);
+  else if (postQuestion() && postQuestion().k === k) openHexMenu(k, postQuestion().moves, ev);
   else { G.selHex = null; render(); }
 }
 
@@ -718,7 +760,7 @@ function renderSide() {
   }
   const mv = $("moves"); mv.innerHTML = "";
   for (const m of listed) {
-    const bt = document.createElement("button"); bt.textContent = m.label;
+    const bt = document.createElement("button"); bt.textContent = keyed(m);
     bt.onclick = () => send(m);
     bt.onmouseenter = () => { G.hoverMove = m; renderBoard(); };
     bt.onmouseleave = () => { if (G.hoverMove === m) { G.hoverMove = null; renderBoard(); } };
@@ -865,12 +907,35 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && G && G.menuOpen) { closeHexMenu(); return; }
   if (e.key === "Escape" && G && G.drawer != null) { closeDrawer(); return; }
   if (e.key === "Enter" && G && G.view && !$("completebtn").disabled && !$("turnctl").classList.contains("hidden")) send({cmd: "complete_turn"});
+  shortcutKey(e);
 });
+// Shortcut letters: a move's own key (S, P, D; from the server) when that move is on
+// screen (in the open hex menu, or else in the move list), then C = Complete Turn and
+// R = Restart Turn when those buttons are enabled. A key used here is not also a 3D
+// camera key (board3d.js skips keys whose default was prevented).
+// Board view keys (anyone, any time): the toolbar buttons. T (Top) is board3d.js's own.
+const VIEW_KEYS = {G: "regionsbtn", U: "routesbtn", Y: "namesbtn", F: "zfit",
+                   "+": "zin", "=": "zin", "-": "zout", "_": "zout"};
+function shortcutKey(e) {
+  if (!G || !G.view || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
+  const k = e.key.toUpperCase(), btn = VIEW_KEYS[k] && $(VIEW_KEYS[k]);
+  if (btn && !btn.classList.contains("hidden") && (!e.repeat || btn.id === "zin" || btn.id === "zout")) {
+    e.preventDefault(); btn.click(); return;              // holding + or - keeps zooming
+  }
+  if (e.repeat) return;
+  const m = (G.menuOpen ? G.menuMoves || [] : listedMoves()).find(x => x.key === k);
+  if (m) { e.preventDefault(); if (G.menuOpen) closeHexMenu(); send(m); return; }
+  if (G.menuOpen || $("turnctl").classList.contains("hidden")) return;
+  if (k === "C" && !$("completebtn").disabled) { e.preventDefault(); send({cmd: "complete_turn"}); }
+  else if (k === "R" && !$("restartbtn").disabled) { e.preventDefault(); send({cmd: "restart_turn"}); }
+}
 
 // ---------- routing ----------
 async function route() {
   const m = location.hash.match(/g=([\w-]+)/);
-  if (!INFO) { try { INFO = await api("GET", "/api/info"); MODELS = await api("GET", "/api/models");
+  if (!INFO) { try { INFO = await api("GET", "/api/info"); if (checkClientVersion(INFO)) return; MODELS = await api("GET", "/api/models");
     const seats = $("seats"); for (let i = 0; i < INFO.num_seats; i++)
       seats.appendChild(seatRow(i, i === 0 ? "human" : (i === 1 && MODELS.length ? "network" : "heuristic")));
     $("myname").value = store("maliba.name") || ""; } catch (e) { $("lobbymsg").textContent = "Cannot reach the server: " + e.message; } }

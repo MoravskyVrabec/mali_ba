@@ -64,8 +64,14 @@ All bodies are JSON. Errors return a 4xx status with `{"detail": "..."}`.
 `GET /api/info` returns:
 ```json
 {"protocol": 2, "default_sims": 300, "max_sims": 1600, "num_seats": 3,
- "config_file": "play_mali_ba.ini", "rules": {"block_consecutive_income": "false"}}
+ "config_file": "play_mali_ba.ini", "rules": {"block_consecutive_income": "false"},
+ "client_version": "7d65d11413ed"}
 ```
+
+`client_version` fingerprints the web client's files (play/web/, not vendor/). The page
+served at `/` carries the version it was served with; the web client reloads itself when
+`/api/info` reports another (checked on every connection and in the lobby), so an open
+tab never keeps running an old client after an update.
 
 `GET /api/board` returns the board's fixed parts, which a front end needs once:
 ```json
@@ -227,6 +233,13 @@ The engine splits a turn into single decisions. Each legal move carries a `kind`
 | `pass` | `Pass` (decline a post or route, or end a mancala) | |
 
 A front end can highlight `hex` on the board and show `label` as text.
+
+Some moves carry a keyboard shortcut in `key` (one capital letter): `S` for
+`start_mancala` (offered in the hex's menu), `P` for `place_post` and `D` for the `pass`
+that declines a post. Clients show it after the label, e.g. "Place a trading post here
+(P)", and play the move when that key is pressed while the move is on screen. `label`
+itself never includes it, so the move history reads as before. The clients' own buttons
+add Complete Turn (C), Restart Turn (R) and a hex menu's Cancel (Esc).
 
 A route choice can offer well over 100 options late in a game, so a list alone is hard to
 use. Each option's `hexes` come from the engine: the server applies the option to a copy

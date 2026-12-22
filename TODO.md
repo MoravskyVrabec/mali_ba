@@ -308,6 +308,20 @@ placement is a turn), End Game with confirmation, the ini rule
 a hex menu before upgrades and mancala starts, centers drawn larger, city names behind
 the pieces (Show City Names), Show Regions. Both clients get every change.
 
+- **Shortcut keys, both clients (2026-12-22).** Complete Turn (C), Restart Turn (R),
+  Start a mancala (S, in the hex menu), Place a trading post (P), Don't place a post (D),
+  Cancel (Esc). Move keys come from the server (`key` in describe.py, documented in
+  GAME_SERVER_PROTOCOL.md); a game key wins over the 3D camera's WASD; pygame's routes
+  toggle moved from R to O. Tested headlessly in both clients.
+  "Place a trading post?" also opens the hex menu by itself beside the post's hex (same
+  choices as the sidebar, plus Cancel; no focus, so Enter can't decline by accident);
+  clicking that hex reopens it. Both clients.
+  View keys (both clients, anyone): Routes (U), Show Regions (G), Show City Names (Y),
+  Fit (F), + / - zoom; web 3D also Top (T). pygame's routes key is now U (not R or O).
+  3D starting/Fit tilt now 10 degrees from overhead (was 49); server sends no-cache for
+  the page and scripts, and the page reloads itself when the client files change
+  (client_version in /api/info); board slab lowered and camera
+  near plane raised to stop z-fighting stripes.
 - **3D table, web only (2026-12-21, phase 1 done).** `play/web/board3d.js` (camera,
   layout, clicks) and `play/web/theme3d.js` (every colour, material and piece shape),
   three.js r160 vendored in `play/web/vendor/`. Camera modelled on Tabletop Simulator:

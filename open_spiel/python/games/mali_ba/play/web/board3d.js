@@ -18,7 +18,7 @@ import * as T from "./theme3d.js";
 
 const SQ3 = Math.sqrt(3);
 const HEX_DIRS = [[1, -1, 0], [1, 0, -1], [0, 1, -1], [-1, 1, 0], [-1, 0, 1], [0, -1, 1]];
-const DEFAULT_TILT = 0.85;     // radians from straight down (~49 degrees)
+const DEFAULT_TILT = 10 * Math.PI / 180;   // from straight down (10 degrees; 49 until 2026-12-22, then 24)
 const TOP_TILT = 0.0001;
 
 export function createBoard3D(container, opts) {
@@ -42,7 +42,7 @@ export function createBoard3D(container, opts) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(TH.background);
-  const camera = new THREE.PerspectiveCamera(40, 1, 1, 20000);
+  const camera = new THREE.PerspectiveCamera(40, 1, 5, 20000);   // near 5, not 1: depth precision for the thin layers
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
@@ -116,7 +116,7 @@ export function createBoard3D(container, opts) {
     const table = new THREE.Mesh(new THREE.PlaneGeometry(extent * 14, extent * 14), new THREE.MeshLambertMaterial({ color: TH.table }));
     table.rotation.x = -Math.PI / 2; table.position.set(cx, -TH.boardThickness, cz); table.receiveShadow = true;
     const slab = new THREE.Mesh(new THREE.BoxGeometry(w, TH.boardThickness, d), new THREE.MeshLambertMaterial({ color: TH.boardEdge }));
-    slab.position.set(cx, -TH.boardThickness / 2 - 0.01, cz);
+    slab.position.set(cx, -TH.boardThickness / 2 - 0.5, cz);   // top well below the map: no z-fighting at a distance
     const topMat = new THREE.MeshBasicMaterial({ color: TH.boardPlain });
     if (cfg.map_url && cfg.map_rect) {
       topMat.color.set(0xffffff);
@@ -397,7 +397,7 @@ export function createBoard3D(container, opts) {
   const typing = () => { const a = document.activeElement; return a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
   const PAN_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
   function onKeyDown(e) {
-    if (!active || typing() || e.ctrlKey || e.metaKey || e.altKey || (opts.keysBlocked && opts.keysBlocked())) return;
+    if (!active || e.defaultPrevented || typing() || e.ctrlKey || e.metaKey || e.altKey || (opts.keysBlocked && opts.keysBlocked())) return;
     const k = e.key.toLowerCase();
     if (k === "t") { topDown(); e.preventDefault(); return; }
     if (PAN_KEYS[k] || k === "q" || k === "e") { keys.add(k); tween = null; e.preventDefault(); }
@@ -452,7 +452,16 @@ export function createBoard3D(container, opts) {
     else { cancelAnimationFrame(raf); keys.clear(); }
   }
 
-  return { setConfig, update, fit, topDown, zoomBy, setActive,
+  // Where a hex's centre is on screen (client pixels), e.g. to put a menu beside it.
+  function screenOf(k) {
+    const t = tiles[k];
+    if (!t) return null;
+    const r = renderer.domElement.getBoundingClientRect(), p = t.position.clone();
+    p.y += TH.tile.height; p.project(camera);
+    return { clientX: r.left + (p.x + 1) / 2 * r.width, clientY: r.top + (1 - p.y) / 2 * r.height };
+  }
+
+  return { setConfig, update, fit, topDown, zoomBy, setActive, screenOf,
            // for tests and debugging
            _debug: { scene, camera, controls, renderer, get tiles() { return tiles; }, pick, render: () => { renderer.render(scene, camera); labels.render(scene, camera); } } };
 }

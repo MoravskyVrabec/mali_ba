@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import concurrent.futures
 import glob
+import hashlib
 import json
 import os
 import re
@@ -29,7 +30,7 @@ import secrets
 import time
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -140,7 +141,20 @@ app = FastAPI(title="Mali-Ba game server")
 def info():
     return {"protocol": PROTOCOL, "default_sims": DEFAULT_SIMS, "max_sims": SETTINGS["max_sims"],
             "num_seats": _game().num_players(), "config_file": os.path.basename(SETTINGS["config_file"]),
-            "rules": SETTINGS.get("rules", {})}
+            "rules": SETTINGS.get("rules", {}), "client_version": client_version()}
+
+
+def client_version():
+    """A fingerprint of the web client's files (play/web/, not the pinned vendor/
+    libraries). The page carries the one it was served with and reloads itself when the
+    server reports another, so an open tab never keeps running an old client."""
+    h = hashlib.sha1()
+    for root, dirs, files in os.walk(WEB_DIR):
+        dirs[:] = sorted(d for d in dirs if d != "vendor")
+        for f in sorted(files):
+            with open(os.path.join(root, f), "rb") as fh:
+                h.update(f.encode() + b"\0" + fh.read())
+    return h.hexdigest()[:12]
 
 
 MAP_FILE = os.path.join(MALI_BA_DIR, "ui", "mali_ba_map.jpg")
@@ -372,9 +386,22 @@ async def play(ws: WebSocket, gid: str, token: str | None = None):
 if os.path.isdir(WEB_DIR):
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
+    # The browser must re-check the page and its scripts on every load (a cheap 304 when
+    # unchanged), or a plain reload keeps showing an old client after an update.
+    # vendor/ holds pinned library versions, which may be cached.
+    @app.middleware("http")
+    async def no_stale_client(request, call_next):
+        response = await call_next(request)
+        p = request.url.path
+        if p == "/" or (p.startswith("/static/") and not p.startswith("/static/vendor/")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     @app.get("/")
     def index():
-        return FileResponse(os.path.join(WEB_DIR, "index.html"))
+        with open(os.path.join(WEB_DIR, "index.html"), encoding="utf-8") as f:
+            page = f.read().replace("%%CLIENT_VERSION%%", client_version())
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
 
 # Human play differs from training only in these ini values (each can be changed with

@@ -21,12 +21,14 @@ Needs only pygame and websockets plus the mali_ba package (PYTHONPATH=open_spiel
 no engine build. Mouse: click a highlighted hex or a move button. Mancala steps and token
 placements play on one click; an upgrade or a mancala start opens a menu by the hex
 first. The wheel zooms the board and scrolls the move list; right-drag pans. Restart
-Turn puts the game back to the start of your turn; when your turn is done, Complete
-Turn (or Enter) passes play on. The Routes and Show City Names buttons (top left of the
+Turn (R) puts the game back to the start of your turn; when your turn is done, Complete
+Turn (C or Enter) passes play on. Moves with a shortcut show it after their label: S
+starts the mancala in a hex's menu, P places a trading post, D declines it; Esc cancels
+a hex menu. The Routes and Show City Names buttons (top left of the
 board) toggle trade routes and bring city names in front of the pieces; Show Regions
 outlines each region in its own colour (both remembered in
 ~/.config/mali_ba/pygame_client.json). Click a player's row in the sidebar for their goods
-drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, R toggles trade routes,
+drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, + and - zoom, U toggles trade routes, G regions, Y city names,
 H hides the final score, Esc closes a menu or quits. "End game..." (bottom right of the
 sidebar) stops the game for everyone after asking.
 """
@@ -62,6 +64,11 @@ REGION_RGB = [(0xE6, 0x9F, 0x00), (0x56, 0xB4, 0xE9), (0x00, 0x9E, 0x73), (0xCC,
 REGION_SHARED = (0x8A, 0x8A, 0x8A)
 HEX_DIRS = ((1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1))
 PREFS_FILE = os.path.expanduser("~/.config/mali_ba/pygame_client.json")
+
+
+def keyed(m):
+    """A move's label with its keyboard shortcut, if the server gave it one ("key")."""
+    return m["label"] + (f" ({m['key']})" if m.get("key") else "")
 
 
 def progress(n, need):
@@ -224,6 +231,7 @@ class Client:
         self.route_filter = set()    # hexes a route must pass through (route choice)
         self.show_result = True
         self.menu = None             # {"hex", "moves", "pos", "buttons"}: choices for one hex
+        self.post_menu_seq = None    # the state whose post question already opened its menu
         self.prefs = load_prefs()
         self.names_front = bool(self.prefs.get("names_front", False))
         self.show_regions = bool(self.prefs.get("regions", False))
@@ -323,6 +331,23 @@ class Client:
                 self.selected_hex = None
             if not self.route_moves():
                 self.route_filter = set()
+            pq = self.post_question()          # "place a trading post?": a menu by the hex,
+            if pq and self.post_menu_seq != newest:   # once per question (as in the web client)
+                self.post_menu_seq = newest
+                self.open_menu(pq[0], pq[1], self.hex_to_pixel(pq[0]))
+
+    def post_question(self):
+        """(hex, moves) while this screen's player decides whether to place a post: the
+        same choices as the sidebar, at the hex where the post would go."""
+        moves = self.my_moves()
+        if not any(m["kind"] == "place_post" for m in moves):
+            return None
+        at = ((self.view.get("board") or {}).get("midTurnState") or {}).get("lastActionHex")
+        try:
+            h = HexCoord(*(int(p) for p in at.split(",")))
+        except (AttributeError, TypeError, ValueError):
+            return None
+        return h, [m for m in moves if m["kind"] in ("place_post", "pass")]
 
     def my_moves(self):
         return (self.view or {}).get("legal_moves") or []
@@ -341,6 +366,67 @@ class Client:
                 continue
             out.append(m)
         return out + (self.moves_at(self.selected_hex) if self.selected_hex else [])
+
+    def toggle_tool(self, what):
+        """A toolbar toggle (button or key U / G / Y). Regions and names are remembered."""
+        if what == "routes":
+            self.show_routes = not self.show_routes
+        elif what == "regions":
+            if not self.region_of:
+                return
+            self.show_regions = not self.show_regions
+            self.prefs["regions"] = self.show_regions
+            save_prefs(self.prefs)
+        else:
+            self.names_front = not self.names_front
+            self.prefs["names_front"] = self.names_front
+            save_prefs(self.prefs)
+
+    def zoom_by(self, f):
+        """Zoom about the board's centre (the + and - keys; the wheel does the same)."""
+        self.zoom *= f
+        self.offset = [self.offset[0] * f, self.offset[1] * f]
+
+    def view_key(self, e):
+        """Board view keys, for anyone at any time: U routes, G regions, Y city names,
+        + / - zoom (with or without Shift, or the keypad). F (fit) is handled in run()."""
+        ch = (e.unicode or "").upper()
+        tool = {"U": "routes", "G": "regions", "Y": "names"}.get(ch)
+        if tool:
+            self.toggle_tool(tool)
+            return True
+        if ch in ("+", "=") or e.key == pygame.K_KP_PLUS:
+            self.zoom_by(1.25)
+            return True
+        if ch in ("-", "_") or e.key == pygame.K_KP_MINUS:
+            self.zoom_by(1 / 1.25)
+            return True
+        return False
+
+    def shortcut(self, e):
+        """Shortcut letters, as in the web client: a move's own key (S, P, D; from the
+        server's "key") when that move is on screen (in the open hex menu, or else in the
+        move list), then C = Complete Turn and R = Restart Turn when they are enabled.
+        Returns True if the key was used."""
+        if self.confirm_end or len(e.unicode or "") != 1 or e.mod & (pygame.KMOD_CTRL | pygame.KMOD_ALT | pygame.KMOD_META):
+            return False
+        k = e.unicode.upper()
+        for m in (self.menu["moves"] if self.menu else self.listed_moves()):
+            if m.get("key") == k:
+                if self.menu:
+                    self.close_menu()
+                self.send_move(m)
+                return True
+        t = (self.view or {}).get("turn")
+        if self.menu or not (t and t["seat"] == self.view["current_seat"] and t["seat"] in self.conns):
+            return False
+        if k == "C" and t["complete"]:
+            self.send_move({"_cmd": "complete_turn", "label": "Complete Turn"})
+            return True
+        if k == "R" and t["can_restart"]:
+            self.send_move({"_cmd": "restart_turn", "label": "Restart Turn"})
+            return True
+        return False
 
     def moves_at(self, h):
         return [m for m in self.my_moves() if m.get("hex") and HexCoord(*m["hex"]) == h]
@@ -387,16 +473,7 @@ class Client:
                 return
         for r, what in self.tool_buttons:
             if r.collidepoint(pos):
-                if what == "routes":
-                    self.show_routes = not self.show_routes
-                elif what == "regions":
-                    self.show_regions = not self.show_regions
-                    self.prefs["regions"] = self.show_regions
-                    save_prefs(self.prefs)
-                else:
-                    self.names_front = not self.names_front
-                    self.prefs["names_front"] = self.names_front
-                    save_prefs(self.prefs)
+                self.toggle_tool(what)
                 return
         if self.end_rect and self.end_rect.collidepoint(pos):
             self.confirm_end = True
@@ -422,6 +499,8 @@ class Client:
             self.send_move(here[0])
         elif here:
             self.open_menu(h, here, pos)   # ask first (see ONE_CLICK)
+        elif self.post_question() and self.post_question()[0] == h:
+            self.open_menu(h, self.post_question()[1], pos)   # reopen the post question
         else:
             self.selected_hex = None
 
@@ -565,10 +644,10 @@ class Client:
         """Routes and Show City Names, over the board's top-left corner (as on the web)."""
         self.tool_buttons = []
         x, y = 10, 10
-        tools = [("routes", "Routes", self.show_routes)]
+        tools = [("routes", "Routes (U)", self.show_routes)]
         if self.region_of:
-            tools.append(("regions", "Show Regions", self.show_regions))
-        tools.append(("names", "Show City Names", self.names_front))
+            tools.append(("regions", "Show Regions (G)", self.show_regions))
+        tools.append(("names", "Show City Names (Y)", self.names_front))
         for what, label, on in tools:
             w = self.small.size(label)[0] + 16
             r = pygame.Rect(x, y, w, 24)
@@ -590,7 +669,7 @@ class Client:
 
     def draw_menu(self):
         """The choices for one hex, beside it, plus Cancel."""
-        items = [(m["label"], m) for m in self.menu["moves"]] + [("Cancel", None)]
+        items = [(keyed(m), m) for m in self.menu["moves"]] + [("Cancel (Esc)", None)]
         w = min(320, max(self.font.size(t)[0] for t, _ in items) + 28)
         h = 8 + 32 * len(items)
         br = self.board_rect()
@@ -744,9 +823,9 @@ class Client:
             if turn["complete"]:
                 y = self.text("Your turn is done.", x, y, self.font)
             half = (mw - 8) // 2
-            controls = [(pygame.Rect(x, y + 2, half, 30), {"_cmd": "restart_turn", "label": "Restart Turn"},
+            controls = [(pygame.Rect(x, y + 2, half, 30), {"_cmd": "restart_turn", "label": "Restart Turn (R)"},
                          turn["can_restart"], (235, 225, 205)),
-                        (pygame.Rect(x + half + 8, y + 2, half, 30), {"_cmd": "complete_turn", "label": "Complete Turn"},
+                        (pygame.Rect(x + half + 8, y + 2, half, 30), {"_cmd": "complete_turn", "label": "Complete Turn (C)"},
                          turn["complete"], (120, 200, 120))]
             for r, cmd, enabled, col in controls:
                 hov = enabled and r.collidepoint(pygame.mouse.get_pos())
@@ -795,7 +874,7 @@ class Client:
                 hov = r.collidepoint(pygame.mouse.get_pos())
                 pygame.draw.rect(self.screen, YELLOW if hov else LIGHT_GRAY, r, border_radius=5)
                 pygame.draw.rect(self.screen, DARK_GRAY, r, 1, border_radius=5)
-                self.text(m["label"], r.x + 8, r.y + 5, self.font, max_w=mw - 16)
+                self.text(keyed(m), r.x + 8, r.y + 5, self.font, max_w=mw - 16)
                 self.buttons.append((r, m))
                 y += 30
             hidden = len(listed) - self.scroll - len(shown)
@@ -1007,6 +1086,10 @@ class Client:
                 if e.type == pygame.VIDEORESIZE:
                     self.screen = pygame.display.set_mode(e.size, pygame.RESIZABLE)
                     self.fit()
+                elif e.type == pygame.KEYDOWN and self.shortcut(e):
+                    pass
+                elif e.type == pygame.KEYDOWN and not self.confirm_end and self.view_key(e):
+                    pass
                 elif e.type == pygame.KEYDOWN and e.key == pygame.K_f:
                     self.fit()
                 elif e.type == pygame.KEYDOWN and e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
@@ -1015,8 +1098,6 @@ class Client:
                         self.send_move({"_cmd": "complete_turn", "label": "Complete Turn"})
                 elif e.type == pygame.KEYDOWN and e.key == pygame.K_h:
                     self.show_result = not self.show_result
-                elif e.type == pygame.KEYDOWN and e.key == pygame.K_r:
-                    self.show_routes = not self.show_routes
                 elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
                     self.click(e.pos)
                 elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 3:
