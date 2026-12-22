@@ -101,6 +101,16 @@ svg text { pointer-events: none; }
 .hex.hi { fill: rgba(233, 211, 74, 0.75); stroke: #6b5b00; stroke-width: 1.4; cursor: pointer; }
 .hex.sel { fill: rgba(245, 158, 11, 0.8); stroke: #7a3d00; stroke-width: 2; }
 .hex.hi:hover { fill: rgba(250, 230, 90, 0.95); }
+/* 3D board (board3d.js); the SVG is hidden while it shows */
+#board3d { position: absolute; inset: 0; }
+#boardwrap.view3d #board { display: none; }
+#boardwrap:not(.view3d) #board3d, #boardwrap:not(.view3d) #topbtn { display: none; }
+.city3d { font: 700 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1a16; white-space: nowrap;
+          text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; opacity: .78; }
+.city3d.front { opacity: 1; font-size: 13.5px; }
+#help3d { position: absolute; left: 10px; bottom: 10px; font-size: 12px; color: #f3e9d6; background: rgba(42, 32, 25, .72);
+          border-radius: 7px; padding: 4px 9px; pointer-events: none; }
+#boardwrap:not(.view3d) #help3d { display: none; }
 
 @media (max-width: 860px) {
   #game { grid-template-columns: 1fr; grid-template-rows: 58vh auto; height: auto; min-height: 100vh; }
@@ -133,10 +143,14 @@ svg text { pointer-events: none; }
 <div id="game" class="hidden">
   <div id="boardwrap">
     <svg id="board"></svg>
+    <div id="board3d"></div>
+    <div id="help3d">Right-drag: turn &middot; wheel: zoom &middot; middle-drag or WASD: move &middot; Q/E: rotate &middot; T: top view</div>
     <div id="boardtools">
       <button id="lobbybtn" title="Back to the game list">&larr; Games</button>
+      <button id="viewbtn" class="hidden" title="Switch between the 3D table and the flat 2D board">3D</button>
       <button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">&minus;</button>
       <button id="zfit" title="Fit the board">Fit</button>
+      <button id="topbtn" title="Look straight down, or back (T)">Top</button>
       <button id="routesbtn" title="Show or hide trade routes">Routes</button>
       <button id="regionsbtn" class="hidden" title="Outline each region in its own colour (borders between regions in grey)">Show Regions</button>
       <button id="namesbtn" title="City names in front of the pieces (off: behind them, so pieces stay visible)">Show City Names</button>
@@ -181,10 +195,23 @@ svg text { pointer-events: none; }
   </div>
 </div>
 
+<script type="importmap">
+{ "imports": { "three": "/static/vendor/three-0.160.0/three.module.min.js",
+               "three/addons/": "/static/vendor/three-0.160.0/" } }
+</script>
+<script type="module">
+// The 3D board loads as a module; the page works in 2D if it can't (no WebGL, old browser).
+import { createBoard3D } from "/static/board3d.js";
+window.__mb3dFactory = createBoard3D;
+window.dispatchEvent(new Event("mb3d-ready"));
+</script>
 <script>
 "use strict";
 const PROTOCOL = 2;
-const PLAYER_RGB = ["#ff5050", "#50d050", "#8c8cff", "#c850ff", "#ff96c8"];
+// Earthy West African tones: terracotta, indigo, ochre, malachite, kola. The first three
+// differ in lightness as well as hue, so they stay apart for colour-blind players.
+// (pygame_client.py keeps its own colours: the restyle is web-only.)
+const PLAYER_RGB = ["#b5452b", "#2f4a9e", "#d9a21b", "#2e7d4f", "#7a3b69"];
 const MEEPLE_RGB = ["#000000", "#646464", "#c0c0c0", "#dcdcdc", "#ffffff",
                     "#ffd700", "#ffeb9c", "#cd7f32", "#e2ad7d", "#d2b48c"];
 const R = 20;                       // hex radius in board units (SVG)
@@ -308,6 +335,7 @@ function closeGame() {
   if (!G) return;
   for (const ws of Object.values(G.conns)) { ws.onclose = null; ws.close(); }
   G = null;
+  if (B3) B3.setActive(false);    // stop drawing while in the lobby
 }
 function openGame(gid) {
   closeGame();
@@ -443,8 +471,74 @@ function hexPoints(c) {
   return s;
 }
 function render() { renderBoard(); if (G && G.cfg && G.view) renderSide(); }
+// ---------- 3D view (board3d.js) ----------
+// The 3D board draws a plain description of what is on the table (boardModel) and
+// reports clicks by hex key, so the clicking rules above serve both views.
+let B3 = null;            // the 3D board once created; false if it failed (no WebGL)
+function want3D() { try { return localStorage.getItem("maliba.view3d") !== "0"; } catch (e) { return window.__view3d !== false; } }
+function board3D() {
+  if (B3 === null && window.__mb3dFactory) {
+    try {
+      B3 = window.__mb3dFactory($("board3d"), {
+        R, playerColors: PLAYER_RGB, meepleColors: MEEPLE_RGB, regionColors: REGION_RGB, regionShared: REGION_SHARED,
+        onClick: (k, ev) => { if (G) clickHex(k, ev); },
+        onClickNothing: () => { if (G && G.menuOpen) closeHexMenu(); },
+        onHover: k => { if (G && G.cfg) showHover(k); },
+        onCameraStart: () => { if (G && G.menuOpen) closeHexMenu(); },
+        keysBlocked: () => !$("confirmend").classList.contains("hidden"),
+      });
+    } catch (e) { console.warn("3D board unavailable:", e); B3 = false; }
+  }
+  return B3 || null;
+}
+const is3D = () => want3D() && !!board3D();
+function syncView() {
+  const on = is3D();
+  $("boardwrap").classList.toggle("view3d", on);
+  $("viewbtn").classList.toggle("hidden", !board3D());
+  $("viewbtn").textContent = on ? "2D" : "3D";
+  $("viewbtn").title = on ? "Switch to the flat 2D board" : "Switch to the 3D table";
+  if (B3) B3.setActive(on && !!G);
+  return on;
+}
+function boardModel() {
+  const v = G.view, b = v.board, moves = myMoves();
+  const playable = new Set(moves.filter(m => m.hex).map(m => key(m.hex)));
+  for (const m of routeMoves()) for (const h of m.hexes) playable.add(key(h));
+  const mid = b.midTurnState || {};
+  const selected = [G.selHex, v.phase.includes("MANCALA") && mid.mancalaHex ? mid.mancalaHex : null,
+                    v.choice ? key(v.choice.hex) : null].filter(Boolean);
+  return {
+    playable: [...playable], selected,
+    meeples: b.hexMeeples || {}, posts: b.tradePosts || {}, tokens: b.playerTokens || {},
+    routes: G.showRoutes ? (b.tradeRoutes || []).map(r => ({owner: r.owner, hexes: r.hexes})) : [],
+    filter: [...G.filter],
+    hoverRoute: G.hoverMove && G.hoverMove.hexes ? {owner: v.current_seat, hexes: G.hoverMove.hexes} : null,
+    hoverHex: G.hoverMove && G.hoverMove.hex ? key(G.hoverMove.hex) : null,
+    regions: showRegions(), namesFront: namesFront(),
+    cursor: carried(),
+  };
+}
+// What the mouse pointer carries in the 3D view while this device's player decides:
+// the meeples in hand during a mancala move (the engine drops the last one first, so
+// the list is reversed: next to drop first), then the token, then the post offered by
+// "place a trading post?". Only the player to move has legal moves, so spectators and
+// waiting players never see it.
+function carried() {
+  const v = G.view, moves = myMoves();
+  if (!moves.length) return null;
+  if (moves.some(m => m.kind === "place_post")) return {kind: "post", owner: v.current_seat};
+  if (v.phase.includes("MANCALA") && moves.some(m => m.kind === "mancala_step")) {
+    const hand = (v.board.midTurnState || {}).meeplesInHand || [];
+    return hand.length ? {kind: "meeples", meeples: hand.slice().reverse()} : {kind: "token", owner: v.current_seat};
+  }
+  return null;
+}
+window.addEventListener("mb3d-ready", () => { syncView(); if (G && G.view) renderBoard(); });
+
 function renderBoard() {
   if (!G || !G.cfg || !G.view) return;
+  if (syncView()) { B3.setConfig(G.cfg); B3.update(boardModel()); return; }
   const v = G.view, b = v.board, svg = $("board");
   svg.innerHTML = "";
   const moves = myMoves();
@@ -720,9 +814,16 @@ function renderDrawer() {
   window.addEventListener("pointerup", () => { drag = null; });
   svg.addEventListener("contextmenu", e => e.preventDefault());
 })();
-$("zin").onclick = () => zoom(1 / 1.25);
-$("zout").onclick = () => zoom(1.25);
-$("zfit").onclick = () => fit();
+$("zin").onclick = () => is3D() ? B3.zoomBy(1 / 1.25) : zoom(1 / 1.25);
+$("zout").onclick = () => is3D() ? B3.zoomBy(1.25) : zoom(1.25);
+$("zfit").onclick = () => is3D() ? B3.fit(true) : fit();
+$("topbtn").onclick = () => { if (is3D()) B3.topDown(); };
+$("viewbtn").onclick = () => {
+  const v = !is3D();
+  try { localStorage.setItem("maliba.view3d", v ? "1" : "0"); } catch (e) { window.__view3d = v; }
+  if (G && G.menuOpen) closeHexMenu();
+  renderBoard();
+};
 $("routesbtn").onclick = () => { G.showRoutes = !G.showRoutes; render(); };
 // City names in front of the pieces: a per-browser preference (off = behind).
 function namesFront() { try { return localStorage.getItem("maliba.namesFront") === "1"; } catch (e) { return !!window.__namesFront; } }

@@ -308,6 +308,23 @@ placement is a turn), End Game with confirmation, the ini rule
 a hex menu before upgrades and mancala starts, centers drawn larger, city names behind
 the pieces (Show City Names), Show Regions. Both clients get every change.
 
+- **3D table, web only (2026-12-21, phase 1 done).** `play/web/board3d.js` (camera,
+  layout, clicks) and `play/web/theme3d.js` (every colour, material and piece shape),
+  three.js r160 vendored in `play/web/vendor/`. Camera modelled on Tabletop Simulator:
+  right-drag orbit/tilt, wheel zoom to cursor, middle-drag / shift+right-drag / WASD
+  pan, Q/E turn, T or the Top button for top-down and back; touch: one finger pans, two
+  zoom and turn. A 2D/3D button switches views (kept per browser; 3D by default, 2D if
+  WebGL fails). New earthy player colours (terracotta, indigo, ochre, malachite, kola)
+  in both web views. Pygame keeps its flat view and old colours by decision; game
+  features still go into both clients. Tested headlessly: loads, orbits, toggles,
+  clicks place tokens; the hex menu (upgrades, mancala starts) not yet clicked in 3D.
+  Since then: meeples lie flat (theme `meeplePose`); the map moved against the grid
+  (session.py MAP_RECT, all clients); the pointer carries the meeples in hand during a
+  mancala move (next to drop first), then the token, and a hut with a 3D question mark
+  at "place a trading post?" (3D only, mouse only; theme `carry`).
+  Next: try it on a real GPU and a tablet; phase 2 (look: the user may share a photo of
+  the physical prototype), phase 3 (a default view per seat, saved views, a magnifier).
+
 - **Built 2026-10-20:** region bindings (5d65fc7, `games_mali_ba.cc`). Not yet
   checked (Next steps, item 4). Before the build the server read the regions from the ini (`regions_source: "ini"` in
   `/api/board`). Restart the server and check that `/api/board` says

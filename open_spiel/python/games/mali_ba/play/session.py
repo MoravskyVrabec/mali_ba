@@ -53,8 +53,11 @@ PLAYER_COLORS = ["Red", "Green", "Blue", "Violet", "Pink"]
 # Where the background map (ui/mali_ba_map.jpg) sits relative to the hexes: x, y, width,
 # height in hex radii from the centre of hex (0,0,0), screen axes (y down, flat-top hexes:
 # centre x = 1.5*q, y = sqrt(3)*(y-z)/2). Measured from the original visualizer's layout,
-# whose nudges were tuned to line the map up with the board.
-MAP_RECT = [-11.214, -7.147, 21.824, 16.034]
+# whose nudges were tuned to line the map up with the board. 2026-12-21, at the user's
+# request: the grid moved down and left against the map by 1/3 of a hex side, then back
+# up and right by 3 board units (0.15 of a hex radius; the web board's radius is 20).
+# Original: [-11.214, -7.147, ...]. The map moves opposite to the grid.
+MAP_RECT = [-11.214 + 1 / 3 - 0.15, -7.147 - 1 / 3 + 0.15, 21.824, 16.034]
 MEEPLE_COLORS = ["solid black", "clear black", "solid silver", "clear silver", "clear white",
                  "solid gold", "clear gold", "solid bronze", "clear bronze", "clear tan"]
 
