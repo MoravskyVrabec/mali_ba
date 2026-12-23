@@ -2,7 +2,7 @@
 
 The engine ends the game when a player declares an active trade route whose hexes
 include Timbuktu, a desert city (Agadez or Oudane), at least two other cities and a
-coastal hex (mali_ba_state_core.cc, "Trade route Timbuktu to coast"). A route is any
+coastal hex (mali_ba_state_core.cc, "Trade route Timbuktu - coast end-game condition"). A route is any
 set of 3-8 of the player's trading centers; nothing requires them to be adjacent
 (mali_ba_state_trade.cc, FindPossibleTradeRoutes). So the condition is a checklist
 of where the player has trading centers, and the distance to it is a count of

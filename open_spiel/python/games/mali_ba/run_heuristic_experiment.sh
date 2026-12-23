@@ -54,7 +54,7 @@ for i in $(seq 1 "$NUM_ITERATIONS"); do
     WINS_TIMB=$(grep "HEURISTIC_DIAG" /tmp/mali_ba.*.log 2>/dev/null \
         | grep "Game ended:" \
         | grep -o "reason='[^']*'" \
-        | grep -c "Timbuktu to coast")
+        | grep -cE "Timbuktu (to|-) coast")
 
     TOTAL_WINS=$(( WINS_RARE + WINS_TIMB ))
 

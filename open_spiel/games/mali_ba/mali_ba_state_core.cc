@@ -1520,7 +1520,7 @@ namespace open_spiel
             if (current_phase_ == Phase::kPlay && cached_legal_actions_result_.has_value()) {
                 if (cached_legal_actions_result_->actions.empty()) {
                     const_cast<Mali_BaState*>(this)->is_terminal_ = true;
-                    const_cast<Mali_BaState*>(this)->game_end_reason_ = "No legal moves";
+                    const_cast<Mali_BaState*>(this)->game_end_reason_ = "No legal moves end-game condition";
                     const_cast<Mali_BaState*>(this)->winning_player_ = -1;
                     return true;
                 }
@@ -1666,7 +1666,7 @@ namespace open_spiel
                                 LOG_DEBUG("Total moves in history: ", history_.size());
                                 // Track who triggered the end and why
                                 game_end_triggered_by_player_ = p;
-                                game_end_reason_ = "Trade route Timbuktu to coast";
+                                game_end_reason_ = "Trade route Timbuktu - coast end-game condition";
 
                                 return std::vector<double>();
                             }
