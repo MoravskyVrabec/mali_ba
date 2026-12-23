@@ -49,7 +49,7 @@ for i in $(seq 1 "$NUM_ITERATIONS"); do
     WINS_RARE=$(grep "HEURISTIC_DIAG" /tmp/mali_ba.*.log 2>/dev/null \
         | grep "Game ended:" \
         | grep -o "reason='[^']*'" \
-        | grep -c "Rare good from N regions")
+        | grep -c "Rare good from .* regions")
 
     WINS_TIMB=$(grep "HEURISTIC_DIAG" /tmp/mali_ba.*.log 2>/dev/null \
         | grep "Game ended:" \

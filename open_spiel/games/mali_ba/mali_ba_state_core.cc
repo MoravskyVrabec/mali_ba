@@ -1571,14 +1571,14 @@ namespace open_spiel
                 // =============================================================
                 // First check end-game *requirements* - they don't trigger the end-game
                 // but the game can't end withouth them. If these fail, don't bother
-                // checking for potential victory *conditions*...they are irrelevant
+                // checking for potential end-game *conditions*...they are irrelevant
                 // =============================================================
 
                 // === 1. Whether the player has at least 2 trade routes and that rule is active
                 // If the rule is active...
                 if (rules.end_game_req_num_routes > 0) {
                     if (player_route_count < rules.end_game_req_num_routes) {
-                        LOG_DEBUG("Player ", p, " needs ", rules.end_game_req_num_routes - player_route_count, " more routes for other victory conditions");
+                        LOG_DEBUG("Player ", p, " needs ", rules.end_game_req_num_routes - player_route_count, " more routes for other end-game conditions");
                         continue;
                     }
                     LOG_DEBUG("Player ", p, " has ", player_route_count, " active trade routes");
@@ -1610,8 +1610,8 @@ namespace open_spiel
 
                     if (unique_rare_count >= rules.end_game_cond_num_rare_goods) {
                         game_end_triggered_by_player_ = p;
-                        game_end_reason_ = "Rare goods victory condition";
-                        LOG_WARN("GAME END TRIGGER: Player ", p, " has reached the rare good victory condition (",
+                        game_end_reason_ = "Rare goods end-game condition";
+                        LOG_WARN("GAME END TRIGGER: Player ", p, " has reached the rare good end-game condition (",
                                 unique_rare_count, "/", rules.end_game_cond_num_rare_goods, ")!");
                         LOG_WARN("Total moves in history: ", history_.size());
                         return std::vector<double>();
@@ -1620,11 +1620,11 @@ namespace open_spiel
 
                 // === 2. Having declared X or more trade routes. If it's set to -1 in the rules,
                 // === this end-game condition does not apply
-                // Check trade route victory condition
+                // Check trade route end-game condition
                 if (rules.end_game_cond_num_routes > 0 && player_route_count >= rules.end_game_cond_num_routes) {
                     game_end_triggered_by_player_ = p;
-                    game_end_reason_ = "Trade route victory condition";
-                    LOG_DEBUG("🎉 GAME END TRIGGER: Player ", p, " has reached the trade route victory condition (", 
+                    game_end_reason_ = "Trade route end-game condition";
+                    LOG_DEBUG("🎉 GAME END TRIGGER: Player ", p, " has reached the trade route end-game condition (", 
                             player_route_count, "/", rules.end_game_cond_num_routes, ")! 🎉");
                     LOG_DEBUG("Total moves in history: ", history_.size());
 
@@ -1736,7 +1736,8 @@ namespace open_spiel
                         LOG_DEBUG(debug_info);
                         
                         game_end_triggered_by_player_ = p;
-                        game_end_reason_ = "Rare good from N regions victory condition";
+                        game_end_reason_ = "Rare good from " + std::to_string(num_regions_needed) +
+                                           " regions end-game condition";
                         
                         return std::vector<double>();
                     }

@@ -170,7 +170,7 @@ namespace open_spiel
     25	1	Cities	1.0 if the hex contains a City, 0.0 otherwise.	Highlights strategically critical locations on the board.
     26	1	Current Player's Turn	1.0 everywhere if it is this player's turn to act, 0.0 otherwise.	This is a "uniform" plane. It tells the network "this observation is from your perspective."
     27 - 31	5	Player's Total Common Goods	The total number of common goods owned by the corresponding player (e.g., 7.0).	Plane 27 = Player 0's total common goods. A uniform plane providing non-spatial info about a player's economic state.
-    32 - 36	5	Player's Total Rare Goods	The total number of rare goods owned by the corresponding player (e.g., 2.0).	Plane 32 = Player 0's total rare goods. A uniform plane providing non-spatial info about a player's victory progress.
+    32 - 36	5	Player's Total Rare Goods	The total number of rare goods owned by the corresponding player (e.g., 2.0).	Plane 32 = Player 0's total rare goods. A uniform plane providing non-spatial info about a player's progress toward the end-game conditions.
     37 - 41	5	Potential Trade Routes (Posts & Centers)	1.0 if the hex has a Post, 2.0 if it has a Center, for the corresponding player.	Plane 37 = Player 0's potential routes. Lets the CNN "see" the shape of a player's network and potential connections.
     42 - 46	5	Active Trade Routes	1.0 if the hex is part of an active trade route for the corresponding player.	Plane 42 = Player 0's active routes. Shows currently scoring/valid routes, a direct indicator of strategic success.
     -------------------------------------------------------- */
@@ -389,7 +389,7 @@ namespace open_spiel
 
       // End Game Trigger Rules
       int end_game_req_num_routes = 2;          // The REQUIREMENT
-      int end_game_cond_num_routes = -1;        // The victory CONDITION (e.g., win with 6 routes)
+      int end_game_cond_num_routes = -1;        // The end-game CONDITION (e.g., the game ends at 6 routes)
       int end_game_cond_num_rare_goods = 5;     // 5 different rare goods triggers end
       bool end_game_cond_timbuktu_to_coast = true;
       bool end_game_cond_rare_good_each_region = false;
