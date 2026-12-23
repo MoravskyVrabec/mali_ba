@@ -359,10 +359,8 @@ async def play(ws: WebSocket, gid: str, token: str | None = None):
                 _kick_bots(g)
             elif kind == "end_game":
                 # Any seated human may stop the game for everyone (clients ask "are you
-                # sure?" first). It is saved like a finished game and leaves the list.
-                if seat is None:
-                    await _send(ws, {"type": "error", "message": "spectators cannot end the game"})
-                    continue
+                # sure?" first); a spectator may too when every seat is a bot (the
+                # session checks). It is saved like a finished game and leaves the list.
                 async with g.lock:
                     try:
                         g.session.end_game(seat)

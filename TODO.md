@@ -308,6 +308,13 @@ placement is a turn), End Game with confirmation, the ini rule
 a hex menu before upgrades and mancala starts, centers drawn larger, city names behind
 the pieces (Highlight City Names), Show Regions. Both clients get every change.
 
+- **Clients, both (2026-12-22, later).** The summary hides only with its Hide button.
+  Left-drag moves the board in 3D and 2D web (a click without a drag still clicks);
+  arrow keys move it in 2D web and pygame. "Fit & Center (F)" (now also a pygame
+  button) returns to the starting view: 3D resets tilt and rotation too. Phase reads
+  "game over" at the end. The summary names players as the client does ("Gold D042
+  ...") instead of the engine's "Player 2 (Green)". A spectator may end a game whose
+  seats are all bots (server checks; result has ended_early, ended_by null).
 - **Clients, both (2026-12-22).** Player names start with their colour ("Red D042 (300
   sims)"), named for the colours each client draws: web Red/Blue/Gold/Green/Purple,
   pygame the engine's Red/Green/Blue/Violet/Pink, so they differ for the same seat
@@ -334,7 +341,7 @@ the pieces (Highlight City Names), Show Regions. Both clients get every change.
   choices as the sidebar, plus Cancel; no focus, so Enter can't decline by accident);
   clicking that hex reopens it. Both clients.
   View keys (both clients, anyone): Show Routes (U, on by default), Show Regions (G), Highlight City Names (Y),
-  Fit (F), + / - zoom; web 3D also Top (T). pygame's routes key is now U (not R or O).
+  Fit & Center (F), + / - zoom; web 3D also Top (T). pygame's routes key is now U (not R or O).
   3D starting/Fit tilt now 10 degrees from overhead (was 49); server sends no-cache for
   the page and scripts, and the page reloads itself when the client files change
   (client_version in /api/info); board slab lowered and camera

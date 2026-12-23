@@ -143,7 +143,7 @@ Messages the client sends:
 | `{"type": "move", "action": 812}` | play a move: its `action` id or its `name` (e.g. `"MancalaDir_2"`) from `legal_moves` |
 | `{"type": "complete_turn"}` | your turn is done (`view.turn.complete`): pass play to the next player |
 | `{"type": "restart_turn"}` | put the game back to the start of your turn (any time during it, also once it is done) |
-| `{"type": "end_game"}` | stop the game for everyone, from any human seat (clients should ask "are you sure?" first); no winner, the game is saved and leaves the games list |
+| `{"type": "end_game"}` | stop the game for everyone, from any human seat, or from a spectator when every seat is a bot (clients should ask "are you sure?" first); no winner, the game is saved and leaves the games list |
 | `{"type": "view"}` | ask for the current state again |
 | `{"type": "ping"}` | the server answers `{"type": "pong"}` |
 
@@ -212,8 +212,8 @@ highest `seq`, not the longest history: a restarted turn makes the history short
 - `result` is set when the game ends:
   `{"winner": 0 | null, "reason", "returns", "score", "moves"}`. `winner` is `null` when
   the game reached the move cap. `score` is the engine's score breakdown text. A game
-  stopped with `end_game` has `ended_by` (the seat), no winner, `returns` `null`, and
-  the score so far.
+  stopped with `end_game` has `ended_early: true`, `ended_by` (the seat; `null` when a
+  spectator ended a bots-only game), no winner, `returns` `null`, and the score so far.
 
 ### Moves
 

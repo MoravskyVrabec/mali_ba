@@ -144,7 +144,8 @@ class GameSession:
         # then the game stays with them: bots don't move and nothing else is legal.
         self._turn = None          # {"seat", "state", "history_len"}
         self.awaiting_complete = None
-        self.ended_by = None       # a human seat that ended the game early
+        self.ended_by = None       # a human seat that ended the game early (None: a spectator)
+        self.ended_early = False   # stopped with end_game
         self._resolve_chance()
         self._start_turn()
 
@@ -160,14 +161,14 @@ class GameSession:
         return str(self._ms().current_phase()).split(".")[-1]
 
     def is_over(self):
-        if self.ended_by is not None:
+        if self.ended_early:
             return True
         return self.state.is_terminal() and self.awaiting_complete is None
 
     def current_seat(self):
         """The seat to move, or None when the game is over. A human whose turn is done
         but not yet completed is still the seat to move."""
-        if self.ended_by is not None:
+        if self.ended_early:
             return None
         if self.awaiting_complete is not None:
             return self.awaiting_complete
@@ -241,9 +242,10 @@ class GameSession:
         if not self.is_over():
             return None
         ms = self._ms()
-        if self.ended_by is not None:
-            name = self.seats[self.ended_by]["name"]
+        if self.ended_early:
+            name = "a spectator" if self.ended_by is None else self.seats[self.ended_by]["name"]
             return {"winner": None, "reason": f"Ended early by {name}", "ended_by": self.ended_by,
+                    "ended_early": True,
                     "returns": None, "score": ms.get_score_breakdown_string(),
                     "moves": len(self.history)}
         reason = ms.get_game_end_reason()
@@ -332,13 +334,17 @@ class GameSession:
         self.awaiting_complete = None
 
     def end_game(self, seat):
-        """A human player stops the game for everyone. No winner; the score so far is
-        reported."""
+        """A human player stops the game for everyone; so may a spectator (seat None) when
+        every seat is a bot. No winner; the score so far is reported."""
         if self.is_over():
             raise IllegalMove("the game is already over")
-        if seat is None or seat in self._bots or not 0 <= seat < len(self.seats):
+        if seat is None:
+            if any(i not in self._bots for i in range(len(self.seats))):
+                raise IllegalMove("spectators can end only a game with no human players")
+        elif seat in self._bots or not 0 <= seat < len(self.seats):
             raise IllegalMove("only a human player can end the game")
         self.ended_by = seat
+        self.ended_early = True
         self.awaiting_complete = None
         self._turn = None
 

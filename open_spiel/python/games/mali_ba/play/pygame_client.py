@@ -28,7 +28,7 @@ a hex menu. The Routes and Highlight City Names buttons (top left of the
 board) toggle trade routes and bring city names in front of the pieces; Show Regions
 shades and outlines each hex in its region's colour (both remembered in
 ~/.config/mali_ba/pygame_client.json). Click a player's row in the sidebar for their goods
-drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, + and - zoom, U toggles trade routes, G regions, Y city names,
+drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, + and - zoom, arrow keys move it (as does right-drag), U toggles trade routes, G regions, Y city names,
 H (or the box's Hide button) shrinks the final score to an "Open summary >>" button,
 Esc closes a menu or quits. Recent moves scroll back through the whole game (mouse
 wheel over them, or drag their scrollbar); a new move jumps back to the newest. "End game..." (bottom right of the
@@ -39,6 +39,7 @@ import json
 import math
 import os
 import queue
+import re
 import sys
 import threading
 import urllib.error
@@ -66,6 +67,7 @@ REGION_RGB = [(0xE6, 0x9F, 0x00), (0x56, 0xB4, 0xE9), (0x00, 0x9E, 0x73), (0xCC,
 REGION_FILL_ALPHA = 56
 REGION_INSET = 0.88
 HIST_ROWS = 4                # rows in the Recent moves box
+ARROW_PAN = {pygame.K_LEFT: (-1, 0), pygame.K_RIGHT: (1, 0), pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1)}
 ROUTE_LANE = 0.14            # lane spacing between seats' routes, in hex radii (as on the web)
 PREFS_FILE = os.path.expanduser("~/.config/mali_ba/pygame_client.json")
 
@@ -381,8 +383,11 @@ class Client:
         return out + (self.moves_at(self.selected_hex) if self.selected_hex else [])
 
     def toggle_tool(self, what):
-        """A toolbar toggle (button or key U / G / Y). Regions and names are remembered."""
-        if what == "routes":
+        """A toolbar toggle (button or key U / G / Y). Regions and names are remembered.
+        "fit" is the Fit & Center button (also key F): not a toggle."""
+        if what == "fit":
+            self.fit()
+        elif what == "routes":
             self.show_routes = not self.show_routes
         elif what == "regions":
             if not self.region_of:
@@ -495,8 +500,7 @@ class Client:
             self.show_result = not self.show_result      # Hide, or Open summary >>
             return
         if self.view and self.view.get("result") and self.board_rect().collidepoint(pos):
-            self.show_result = False                     # the score box covers the board
-            return
+            return                                       # game over: only Hide / Open summary toggle it
         for rect, m in self.buttons:
             if rect.collidepoint(pos):
                 self.send_move(m)
@@ -663,13 +667,15 @@ class Client:
             self.screen.blit(text, r)
 
     def draw_toolbar(self):
-        """Routes and Highlight City Names, over the board's top-left corner (as on the web)."""
+        """Show Routes, Show Regions, Highlight City Names and Fit & Center, over the board's
+        top-left corner (as on the web)."""
         self.tool_buttons = []
         x, y = 10, 10
         tools = [("routes", "Show Routes (U)", self.show_routes)]
         if self.region_of:
             tools.append(("regions", "Show Regions (G)", self.show_regions))
         tools.append(("names", "Highlight City Names (Y)", self.names_front))
+        tools.append(("fit", "Fit & Center (F)", False))
         for what, label, on in tools:
             w = self.small.size(label)[0] + 16
             r = pygame.Rect(x, y, w, 24)
@@ -737,7 +743,8 @@ class Client:
             self.text(label, r.centerx - tw // 2, r.y + 9, self.font, WHITE if what == "end" else BLACK)
 
     def send_end_game(self):
-        conn = next((c for s, c in self.conns.items() if s is not None), None)
+        # a seat's connection; a spectator's only for a game with no humans (the server checks)
+        conn = next((c for s, c in self.conns.items() if s is not None), None) or self.conns.get(None)
         if conn is not None:
             conn.send({"type": "end_game"})
             self.status = "ending the game..."
@@ -839,8 +846,9 @@ class Client:
                 y = self.text(line3, px_ + 4, y, self.small, DARK_GRAY, mw - (px_ - x) - 4)
             y += 3
         y += 4
-        phase = v["phase"].replace("_", " ").lower()
-        y = self.text(f"Phase: {phase}" + ("   — final round" if v.get("final_round") else ""),
+        phase = ("game over" if v.get("result") else v["phase"].replace("_", " ").lower()
+                 + ("   — final round" if v.get("final_round") else ""))
+        y = self.text(f"Phase: {phase}",
                       x, y, self.small, DARK_GRAY)
         y = self.text(self.status, x, y, self.small, (120, 40, 40), mw)
         y += 8
@@ -952,7 +960,8 @@ class Client:
         # End game: a small link in the bottom corner, away from the move buttons; it
         # asks "are you sure?" before anything happens.
         self.end_rect = None
-        if any(s is not None for s in self.conns) and not v.get("result"):
+        all_bots = all(s.get("type") != "human" for s in v.get("seats") or [])
+        if (any(s is not None for s in self.conns) or all_bots) and not v.get("result"):
             label = "End game..."
             tw, th = self.small.size(label)
             self.end_rect = pygame.Rect(w - 12 - tw, h - th - 6, tw, th)
@@ -1104,9 +1113,15 @@ class Client:
 
     def draw_result(self, res):
         lines = [l for l in (res.get("score") or "").splitlines() if l.strip() and "====" not in l]
+        # "Player 2 (Green)" -> the player's name as shown everywhere else ("Green D042 ...").
+        seats = self.view_seats()
+        lines = [re.sub(r"^Player (\d+) \([^)]*\)",
+                        lambda m: self.seat_name(int(m[1]) - 1) if int(m[1]) <= len(seats) else m[0], l)
+                 for l in lines]
         win = res.get("winner")
-        if res.get("ended_by") is not None:
-            head = f"Game ended early by {self.seat_name(res['ended_by'])}; score so far:"
+        if res.get("ended_early") or res.get("ended_by") is not None:
+            who = "a spectator" if res.get("ended_by") is None else self.seat_name(res["ended_by"])
+            head = f"Game ended early by {who}; score so far:"
         elif win is None:
             head = "Game over: no winner (move cap)"
         else:
@@ -1173,6 +1188,11 @@ class Client:
                     pass
                 elif e.type == pygame.KEYDOWN and not self.confirm_end and self.view_key(e):
                     pass
+                elif e.type == pygame.KEYDOWN and e.key in ARROW_PAN:
+                    dx, dy = ARROW_PAN[e.key]              # arrow keys move the board
+                    br = self.board_rect()
+                    self.offset[0] -= dx * br.width * 0.08
+                    self.offset[1] -= dy * br.height * 0.08
                 elif e.type == pygame.KEYDOWN and e.key == pygame.K_f:
                     self.fit()
                 elif e.type == pygame.KEYDOWN and e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):

@@ -7,7 +7,7 @@
 // Camera (modelled on Tabletop Simulator):
 //   right-drag          orbit and tilt
 //   wheel               zoom towards the cursor
-//   middle-drag, or shift + right-drag   pan
+//   left-drag (a click without a drag still clicks), middle-drag, or shift + right-drag   pan
 //   WASD / arrow keys   pan;  Q / E turn the view;  T top-down / back
 //   touch: one finger pans, two fingers zoom and turn
 // Left-click (or tap) on a hex or a piece is a click on that hex.
@@ -66,7 +66,8 @@ export function createBoard3D(container, opts) {
   scene.background = new THREE.Color(TH.background);
   const camera = new THREE.PerspectiveCamera(40, 1, 5, 20000);   // near 5, not 1: depth precision for the thin layers
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+  // Left-drag moves the board too (a click without a drag still clicks a hex: see pointerup).
+  controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
@@ -404,7 +405,8 @@ export function createBoard3D(container, opts) {
   }
   function azimuth() { return new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).theta; }
   function tilt() { return new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).phi; }
-  function fit(animate = true) { if (bounds) flyTo(viewFor(DEFAULT_TILT, savedView ? azimuth() : 0), animate); savedView = null; }
+  // Fit & Center: back to the view the game starts with (starting tilt, north up, whole board).
+  function fit(animate = true) { if (bounds) flyTo(viewFor(DEFAULT_TILT, 0), animate); savedView = null; }
   function topDown() {
     if (!bounds) return;
     if (tilt() < 0.05 && savedView) { flyTo(savedView, true); savedView = null; return; }   // T again: back

@@ -147,12 +147,12 @@ svg text { pointer-events: none; }
   <div id="boardwrap">
     <svg id="board"></svg>
     <div id="board3d"></div>
-    <div id="help3d">Right-drag: turn &middot; wheel: zoom &middot; middle-drag or WASD: move &middot; Q/E: rotate &middot; T: top view</div>
+    <div id="help3d">Drag or WASD/arrows: move &middot; right-drag: turn &middot; wheel: zoom &middot; Q/E: rotate &middot; T: top view</div>
     <div id="boardtools">
       <button id="lobbybtn" title="Back to the game list">&larr; Games</button>
       <button id="viewbtn" class="hidden" title="Switch between the 3D table and the flat 2D board">3D</button>
       <button id="zin" title="Zoom in (+)">+</button><button id="zout" title="Zoom out (&minus;)">&minus;</button>
-      <button id="zfit" title="Fit the board (F)">Fit (F)</button>
+      <button id="zfit" title="Fit the whole board in view and centre it (F)">Fit &amp; Center (F)</button>
       <button id="topbtn" title="Look straight down, or back (T)">Top (T)</button>
       <button id="routesbtn" title="Show or hide trade routes (U)">Show Routes (U)</button>
       <button id="regionsbtn" class="hidden" title="Outline each region in its own colour (borders between regions in grey) (G)">Show Regions (G)</button>
@@ -486,7 +486,7 @@ function maybePostMenu(seq) {
 }
 function clickHex(k, ev) {
   closeHexMenu();
-  if (G.view && G.view.result) { if (G.showResult) { G.showResult = false; render(); } return; }   // the summary's button reopens it
+  if (G.view && G.view.result) return;     // game over: only the summary's own buttons hide or open it
   if (routeMoves().some(m => m.hexes.some(h => key(h) === k))) {
     G.filter.has(k) ? G.filter.delete(k) : G.filter.add(k);
     render(); return;
@@ -747,7 +747,8 @@ function renderSide() {
       <div><div>${esc(seatName(i, s.name))}${you}</div><div class="small muted">${line2}</div>${line3 ? `<div class="small muted">${line3}</div>` : ""}</div></div>`;
   }).join("");
   renderDrawer();
-  $("phase").textContent = "Phase: " + v.phase.replace(/_/g, " ").toLowerCase() + (v.final_round ? " — final round" : "");
+  $("phase").textContent = "Phase: " + (v.result ? "game over"
+    : v.phase.replace(/_/g, " ").toLowerCase() + (v.final_round ? " — final round" : ""));
 
   // Spectators may take an open seat (the server says which are open via /api/games).
   $("joinbox").classList.toggle("hidden", G.mine.length > 0 || !!v.result);
@@ -800,13 +801,20 @@ function renderSide() {
     hist.scrollTop = 0;
   }
 
-  $("endwrap").classList.toggle("hidden", !G.mine.length || !!v.result);
+  // End game: for seated humans, and for spectators of a game that has only bots.
+  const allBots = v.seats.every(s => s.type !== "human");
+  $("endwrap").classList.toggle("hidden", !(G.mine.length || allBots) || !!v.result);
   const res = $("result");
   if (v.result && G.showResult) {
     const w = v.result.winner;
-    const head = v.result.ended_by != null ? `Game ended early by ${esc(seatName(v.result.ended_by, v.seats[v.result.ended_by].name))}; score so far:`
+    const head = v.result.ended_early || v.result.ended_by != null
+      ? `Game ended early by ${v.result.ended_by != null ? esc(seatName(v.result.ended_by, v.seats[v.result.ended_by].name)) : "a spectator"}; score so far:`
       : w === null ? "Game over: no winner (move cap)" : `${esc(seatName(w, v.seats[w].name))} wins — ${esc(v.result.reason)}`;
-    const score = (v.result.score || "").split("\n").filter(l => l.trim() && !l.includes("====")).join("\n");
+    // The engine names players by its own colours ("Player 2 (Green)"); show them as this
+    // page names them ("Gold D042 (300 sims)"), matching the board and the sidebar.
+    const score = (v.result.score || "").split("\n").filter(l => l.trim() && !l.includes("===="))
+      .map(l => l.replace(/^Player (\d+) \([^)]*\)/, (m, n) => v.seats[n - 1] ? seatName(n - 1, v.seats[n - 1].name) : m))
+      .join("\n");
     res.innerHTML = `<strong>${head}</strong> <button style="float:right" onclick="G.showResult=false;render()">Hide</button><pre>${esc(score)}</pre>`;
     res.classList.remove("hidden", "mini");
   } else if (v.result) {           // hidden: a small box that brings the summary back
@@ -882,12 +890,24 @@ function renderDrawer() {
     return [ox + (e.clientX - r.left) * s, oy + (e.clientY - r.top) * s, s]; };
   svg.addEventListener("wheel", e => { if (!G || !G.vb) return; e.preventDefault();
     const [bx, by] = toBoard(e); zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, bx, by); }, {passive: false});
-  svg.addEventListener("pointerdown", e => { if (G && G.vb && (e.button === 2 || e.button === 1 || e.pointerType !== "mouse" || e.shiftKey))
-    drag = {x: e.clientX, y: e.clientY, moved: 0}; });
+  // Any button drags the board; a left press that moves less than a few pixels is still a
+  // click (a longer left drag swallows the click that follows, so no hex gets clicked).
+  let swallow = false;
+  svg.addEventListener("pointerdown", e => { if (G && G.vb) drag = {x: e.clientX, y: e.clientY, moved: 0, left: e.button === 0}; });
+  svg.addEventListener("click", e => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
   svg.addEventListener("pointermove", e => { if (!drag) return; const [, , s] = toBoard(e);
     G.vb[0] -= (e.clientX - drag.x) * s; G.vb[1] -= (e.clientY - drag.y) * s; drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     drag.x = e.clientX; drag.y = e.clientY; applyVB(); });
-  window.addEventListener("pointerup", () => { drag = null; });
+  window.addEventListener("pointerup", () => { swallow = !!(drag && drag.left && drag.moved > 6); drag = null; });
+  // Arrow keys move the 2D board (the 3D board handles its own keys).
+  window.addEventListener("keydown", e => {
+    if (!G || !G.vb || is3D() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || "")) return;
+    const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+    if (!d) return;
+    e.preventDefault();
+    G.vb[0] += d[0] * G.vb[2] * 0.08; G.vb[1] += d[1] * G.vb[3] * 0.08; applyVB();
+  });
   svg.addEventListener("contextmenu", e => e.preventDefault());
 })();
 $("zin").onclick = () => is3D() ? B3.zoomBy(1 / 1.25) : zoom(1 / 1.25);
