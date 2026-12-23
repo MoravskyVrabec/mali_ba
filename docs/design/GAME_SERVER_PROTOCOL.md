@@ -202,7 +202,8 @@ highest `seq`, not the longest history: a restarted turn makes the history short
   `spend_cost`, the set points that spending one of that good would lose now; rare-good
   regions against the end condition (`needed` is `null` when that condition is off); and
   active routes against `end_game_req_numroutes`.
-- `history` holds the last 200 decisions. A restarted turn's decisions are removed from it.
+- `history` holds every decision so far (the clients' recent-moves boxes scroll back
+  through it). A restarted turn's decisions are removed from it.
 - `turn` is set during a human's turn (otherwise `null`): `moves` made so far this turn,
   `can_restart` (at least one move to undo) and `complete` (the turn is done and waits
   for `complete_turn`; `legal_moves` is then empty and `current_seat` is still this

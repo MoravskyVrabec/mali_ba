@@ -85,16 +85,19 @@ button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 #turnctl button { padding: 9px 6px; font-weight: 600; white-space: nowrap; }
 #turnctl button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
 #completebtn:not(:disabled) { background: #2f7d32; border-color: #2f7d32; }
-#history div { display: flex; gap: 6px; align-items: center; }
+/* Recent moves: eight rows tall (as before), scrolling back through the whole game. */
+#history { height: calc(8 * 1.5em); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+#history div { display: flex; gap: 6px; align-items: center; height: 1.5em; line-height: 1.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #history .dot { width: 9px; height: 9px; margin: 0; }
 #hexmenu { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px;
            background: var(--panel); border: 1px solid var(--ink); border-radius: 9px; box-shadow: 0 6px 24px rgba(0,0,0,.25); max-width: 300px; }
 #hexmenu button { text-align: left; }
 #hexmenu button:hover, #hexmenu button:focus { background: var(--hi); }
 #hexmenu button.cancel { color: var(--muted); }
-#result { position: absolute; left: 14px; top: 50px; max-width: min(640px, calc(100% - 28px)); max-height: calc(100% - 64px);
+#result { position: absolute; z-index: 4; left: 14px; top: 50px; max-width: min(640px, calc(100% - 28px)); max-height: calc(100% - 64px);
           overflow: auto; background: rgba(255,255,255,.96); border: 2px solid var(--ink); border-radius: 10px; padding: 12px 16px; }
 #result pre { font-size: 12.5px; margin: 8px 0 0; white-space: pre-wrap; }
+#result.mini { padding: 6px; }
 .legend { display: flex; flex-wrap: wrap; gap: 10px; }
 svg text { pointer-events: none; }
 .hex { fill: var(--hex); stroke: var(--hex-line); stroke-width: 0.6; }
@@ -225,6 +228,10 @@ const recheckClient = () => api("GET", "/api/info").then(checkClientVersion).cat
 // differ in lightness as well as hue, so they stay apart for colour-blind players.
 // (pygame_client.py keeps its own colours: the restyle is web-only.)
 const PLAYER_RGB = ["#b5452b", "#2f4a9e", "#d9a21b", "#2e7d4f", "#7a3b69"];
+// The colour names shown before each player's name ("Red D042 (300 sims)"); they name
+// the colours above, so they can differ from the engine's and the pygame client's.
+const PLAYER_NAMES = ["Red", "Blue", "Gold", "Green", "Purple"];
+const seatName = (seat, name) => `${PLAYER_NAMES[seat] || "Seat " + (seat + 1)} ${name}`;
 const MEEPLE_RGB = ["#000000", "#646464", "#c0c0c0", "#dcdcdc", "#ffffff",
                     "#ffd700", "#ffeb9c", "#cd7f32", "#e2ad7d", "#d2b48c"];
 const R = 20;                       // hex radius in board units (SVG)
@@ -290,7 +297,7 @@ async function refreshGames() {
     $("gamelist").innerHTML = games.length ? "" : `<tr><td class="muted">No games yet.</td></tr>`;
     for (const g of games) {
       const tr = document.createElement("tr");
-      const names = g.seats.map(s => esc(s.name) + (s.type === "human" && !s.claimed ? " <em class='muted'>(open)</em>" : "")).join(", ");
+      const names = g.seats.map(s => esc(seatName(s.seat, s.name)) + (s.type === "human" && !s.claimed ? " <em class='muted'>(open)</em>" : "")).join(", ");
       const state = g.over ? "finished" : `move ${g.moves}`;
       tr.innerHTML = `<td><code>${esc(g.game_id)}</code></td><td>${names}</td><td class="muted small">${state}</td><td></td>`;
       const td = tr.lastChild;
@@ -479,7 +486,7 @@ function maybePostMenu(seq) {
 }
 function clickHex(k, ev) {
   closeHexMenu();
-  if (G.view && G.view.result) { G.showResult = !G.showResult; render(); return; }
+  if (G.view && G.view.result) { if (G.showResult) { G.showResult = false; render(); } return; }   // the summary's button reopens it
   if (routeMoves().some(m => m.hexes.some(h => key(h) === k))) {
     G.filter.has(k) ? G.filter.delete(k) : G.filter.add(k);
     render(); return;
@@ -711,9 +718,9 @@ function renderSide() {
       if (rg.list.length) line3 = `<span class="pips">${regionPips(rg.list)}</span>rare regions ${progress(rg.have, need)}`
         + (rt.needed ? ` &middot; routes ${progress(rt.active, rt.needed)}` : "");
     }
-    return `<div class="seat${v.current_seat === i ? " turn" : ""}${G.drawer === i ? " open" : ""}" onclick="toggleDrawer(${i})" title="Show ${esc(s.name)}'s goods">
+    return `<div class="seat${v.current_seat === i ? " turn" : ""}${G.drawer === i ? " open" : ""}" onclick="toggleDrawer(${i})" title="Show ${esc(seatName(i, s.name))}'s goods">
       <span class="dot" style="background:${PLAYER_RGB[i]}"></span>
-      <div><div>${esc(s.name)}${you}</div><div class="small muted">${line2}</div>${line3 ? `<div class="small muted">${line3}</div>` : ""}</div></div>`;
+      <div><div>${esc(seatName(i, s.name))}${you}</div><div class="small muted">${line2}</div>${line3 ? `<div class="small muted">${line3}</div>` : ""}</div></div>`;
   }).join("");
   renderDrawer();
   $("phase").textContent = "Phase: " + v.phase.replace(/_/g, " ").toLowerCase() + (v.final_round ? " — final round" : "");
@@ -741,7 +748,7 @@ function renderSide() {
   const turn = v.turn, myTurn = turn && turn.seat === v.current_seat && G.mine.includes(turn.seat);
   if (myTurn && turn.complete) prompt = "<strong>Your turn is done.</strong> <span class='small muted'>Complete it to pass play on, or restart it.</span>";
   else if (!moves.length && !v.result && v.current_seat !== null && !myTurn)
-    prompt = `<span class="muted">Waiting for ${esc(v.seats[v.current_seat].name)}${turn && turn.complete ? " to complete the turn" : ""}…</span>`;
+    prompt = `<span class="muted">Waiting for ${esc(seatName(v.current_seat, v.seats[v.current_seat].name))}${turn && turn.complete ? " to complete the turn" : ""}…</span>`;
   $("prompt").innerHTML = prompt;
   // Turn controls for a human at this device: Restart Turn whenever it's their turn,
   // Complete Turn once their moves have passed play on.
@@ -759,18 +766,28 @@ function renderSide() {
     bt.onmouseleave = () => { if (G.hoverMove === m) { G.hoverMove = null; renderBoard(); } };
     mv.appendChild(bt);
   }
-  $("history").innerHTML = v.history.slice(-8).reverse().map(h =>
-    `<div><span class="dot" style="background:${PLAYER_RGB[h.seat]}"></span>${esc(h.label)}</div>`).join("");
+  // Newest first; scroll down for older moves. Any new move scrolls back to the top.
+  const hist = $("history"), last = v.history[v.history.length - 1];
+  const hsig = v.history.length + ":" + (last ? last.n : "");
+  if (hsig !== G.histSig) {
+    G.histSig = hsig;
+    hist.innerHTML = v.history.slice().reverse().map(h =>
+      `<div title="${esc(h.label)}"><span class="dot" style="background:${PLAYER_RGB[h.seat]}"></span>${esc(h.label)}</div>`).join("");
+    hist.scrollTop = 0;
+  }
 
   $("endwrap").classList.toggle("hidden", !G.mine.length || !!v.result);
   const res = $("result");
   if (v.result && G.showResult) {
     const w = v.result.winner;
-    const head = v.result.ended_by != null ? `Game ended early by ${esc(v.seats[v.result.ended_by].name)}; score so far:`
-      : w === null ? "Game over: no winner (move cap)" : `${esc(v.seats[w].name)} wins — ${esc(v.result.reason)}`;
+    const head = v.result.ended_by != null ? `Game ended early by ${esc(seatName(v.result.ended_by, v.seats[v.result.ended_by].name))}; score so far:`
+      : w === null ? "Game over: no winner (move cap)" : `${esc(seatName(w, v.seats[w].name))} wins — ${esc(v.result.reason)}`;
     const score = (v.result.score || "").split("\n").filter(l => l.trim() && !l.includes("====")).join("\n");
     res.innerHTML = `<strong>${head}</strong> <button style="float:right" onclick="G.showResult=false;render()">Hide</button><pre>${esc(score)}</pre>`;
-    res.classList.remove("hidden");
+    res.classList.remove("hidden", "mini");
+  } else if (v.result) {           // hidden: a small box that brings the summary back
+    res.innerHTML = `<button onclick="G.showResult=true;render()">Open summary &gt;&gt;</button>`;
+    res.classList.remove("hidden"); res.classList.add("mini");
   } else res.classList.add("hidden");
 }
 
@@ -812,7 +829,7 @@ function renderDrawer() {
   const d = $("goodsdrawer"), v = G.view, p = G.drawer != null && v.players ? v.players[G.drawer] : null;
   d.classList.toggle("hidden", !p);
   if (!p) return;
-  const tabs = v.seats.map(s => `<button class="${s.seat === G.drawer ? "on" : ""}" onclick="G.drawer=${s.seat};render()"><span class="dot" style="background:${PLAYER_RGB[s.seat]}"></span>${esc(s.name)}</button>`).join("")
+  const tabs = v.seats.map(s => `<button class="${s.seat === G.drawer ? "on" : ""}" onclick="G.drawer=${s.seat};render()"><span class="dot" style="background:${PLAYER_RGB[s.seat]}"></span>${esc(seatName(s.seat, s.name))}</button>`).join("")
     + `<button class="close" onclick="closeDrawer()" title="Close (Esc)">&times;</button>`;
   const sets = setsLine(p);
   const row = g => `<tr><td>${esc(g.name)}${g.kind === "rare" && g.region != null ? ` <span class="pip" style="display:inline-block;border-color:${regionColor(g.region)};background:${regionColor(g.region)}"></span>` : ""}</td>

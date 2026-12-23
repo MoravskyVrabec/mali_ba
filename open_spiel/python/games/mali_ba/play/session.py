@@ -270,7 +270,7 @@ class GameSession:
             "seats": self.seats,
             "legal_moves": self.legal_moves(sj) if show_moves else [],
             "final_round": bool(self._ms().is_final_round()),
-            "history": self.history[-200:],
+            "history": self.history,            # all of it: the clients scroll back through it
             "result": self.result(),
             "goods": self.goods_list,
             "players": self._goods.summary(sj),   # goods, sets, rare regions (goods.py)

@@ -37,7 +37,9 @@ export function createBoard3D(container, opts) {
   renderer.domElement.style.touchAction = "none";
   container.appendChild(renderer.domElement);
   const labels = new CSS2DRenderer();
-  Object.assign(labels.domElement.style, { position: "absolute", left: "0", top: "0", pointerEvents: "none" });
+  // isolation: CSS2DRenderer gives every label its own z-index; keep them all inside this
+  // layer so page overlays (the game summary, menus) stay on top of every city name.
+  Object.assign(labels.domElement.style, { position: "absolute", left: "0", top: "0", pointerEvents: "none", isolation: "isolate" });
   container.appendChild(labels.domElement);
 
   const scene = new THREE.Scene();

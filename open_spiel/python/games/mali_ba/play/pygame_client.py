@@ -29,7 +29,9 @@ board) toggle trade routes and bring city names in front of the pieces; Show Reg
 shades and outlines each hex in its region's colour (both remembered in
 ~/.config/mali_ba/pygame_client.json). Click a player's row in the sidebar for their goods
 drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, + and - zoom, U toggles trade routes, G regions, Y city names,
-H hides the final score, Esc closes a menu or quits. "End game..." (bottom right of the
+H (or the box's Hide button) shrinks the final score to an "Open summary >>" button,
+Esc closes a menu or quits. Recent moves scroll back through the whole game (mouse
+wheel over them, or drag their scrollbar); a new move jumps back to the newest. "End game..." (bottom right of the
 sidebar) stops the game for everyone after asking.
 """
 import argparse
@@ -63,6 +65,7 @@ REGION_RGB = [(0xE6, 0x9F, 0x00), (0x56, 0xB4, 0xE9), (0x00, 0x9E, 0x73), (0xCC,
 # Show Regions look (as in the web views): fill alpha (0-255) and the border inset.
 REGION_FILL_ALPHA = 56
 REGION_INSET = 0.88
+HIST_ROWS = 4                # rows in the Recent moves box
 PREFS_FILE = os.path.expanduser("~/.config/mali_ba/pygame_client.json")
 
 
@@ -241,6 +244,12 @@ class Client:
         self.city_fonts = {}
         self.confirm_end = False     # the "end the game?" box is open
         self.end_rect = None
+        self.result_btn = None       # the score box's Hide / Open summary >> button
+        # Recent moves scroll back through the whole game: hist_off = rows back from the
+        # newest (0 = newest showing; any new move resets it); the scrollbar can be dragged.
+        self.hist_off, self.hist_sig = 0, None
+        self.hist_rect = self.hist_track = None
+        self.hist_drag = False
         self.confirm_buttons = []    # [(rect, "end" | "keep")]
         self.hover = None
         self.drawer = None           # the seat whose goods drawer is open
@@ -307,7 +316,10 @@ class Client:
                     self.status = "connected" + ("" if seat is None else f" as seat {seat}")
                 lm = msg.get("last_move")
                 if lm:
+                    cols = self.cfg.get("player_colors") or []
                     who = self.views[seat]["seats"][lm["seat"]]["name"]
+                    if lm["seat"] < len(cols):
+                        who = f"{cols[lm['seat']]} {who}"
                     self.status = f"{who}: {lm['label']}"
             elif t == "error":
                 self.status = "Rejected: " + msg["message"]
@@ -478,8 +490,11 @@ class Client:
         if self.end_rect and self.end_rect.collidepoint(pos):
             self.confirm_end = True
             return
+        if self.result_btn and self.result_btn.collidepoint(pos):
+            self.show_result = not self.show_result      # Hide, or Open summary >>
+            return
         if self.view and self.view.get("result") and self.board_rect().collidepoint(pos):
-            self.show_result = not self.show_result      # the score box covers the board
+            self.show_result = False                     # the score box covers the board
             return
         for rect, m in self.buttons:
             if rect.collidepoint(pos):
@@ -526,8 +541,11 @@ class Client:
         self.draw_drawer()
         if self.menu:
             self.draw_menu()
-        if self.view and self.view.get("result") and self.show_result:
-            self.draw_result(self.view["result"])
+        if self.view and self.view.get("result"):
+            if self.show_result:
+                self.draw_result(self.view["result"])
+            else:
+                self.draw_result_mini()
         if self.confirm_end:
             self.draw_confirm_end()
         pygame.display.flip()
@@ -797,7 +815,7 @@ class Client:
             if v["current_seat"] == i:      # whose turn: a pointer left of the colour
                 pygame.draw.polygon(self.screen, BLACK, [(x - 9, y + 3), (x - 9, y + 15), (x - 2, y + 9)])
             you = " (you)" if i in mine else ""
-            y = self.text(f"{seat['name']}{you}", x + 20, y, max_w=mw - 20)
+            y = self.text(f"{self.seat_name(i)}{you}", x + 20, y, max_w=mw - 20)
             posts = sj["playerPostsSupply"][i] if i < len(sj["playerPostsSupply"]) else "?"
             line2 = f"posts left {posts}"
             if p:
@@ -886,7 +904,7 @@ class Client:
             cur = v["current_seat"]
             if cur is not None and cur not in self.conns:
                 done = turn and turn["complete"]
-                y = self.text(f"Waiting for {v['seats'][cur]['name']}" +
+                y = self.text(f"Waiting for {self.seat_name(cur)}" +
                               (" to complete the turn..." if done else "..."), x, y, self.font, DARK_GRAY)
 
         # Hovered hex: its city, if any.
@@ -898,14 +916,30 @@ class Client:
                 self.text(f"{c.name} ({c.culture})", x, yy + 16, self.small)
                 self.text(f"common: {c.common_good}   rare: {c.rare_good}", x, yy + 32, self.small,
                           max_w=mw)
-        # Recent moves.
+        # Recent moves: HIST_ROWS rows, newest at the bottom; wheel or scrollbar for older.
+        hist = v["history"]
+        last = hist[-1]["n"] if hist else None
+        if (len(hist), last) != self.hist_sig:
+            self.hist_sig, self.hist_off = (len(hist), last), 0
+        self.hist_off = max(0, min(self.hist_off, len(hist) - HIST_ROWS))
         yy = h - 120
         self.text("Recent moves", x, yy, self.small, DARK_GRAY)
-        for rec in v["history"][-4:]:
+        end = len(hist) - self.hist_off
+        self.hist_rect = pygame.Rect(x, yy + 18, mw, 18 * HIST_ROWS)
+        for rec in hist[max(0, end - HIST_ROWS):end]:
             yy += 18
             col = PLAYER_COLOR_DICT.get(PlayerColor.from_int(rec["seat"]), GRAY)
             pygame.draw.circle(self.screen, col, (x + 5, yy + 6), 4)
-            self.text(rec["label"], x + 14, yy, self.small, max_w=mw - 14)
+            self.text(rec["label"], x + 14, yy, self.small, max_w=mw - 28)
+        self.hist_track = None
+        if len(hist) > HIST_ROWS:                 # the scrollbar: thumb size = share shown
+            tr = pygame.Rect(self.hist_rect.right - 8, self.hist_rect.y, 8, self.hist_rect.height)
+            pygame.draw.rect(self.screen, (225, 220, 210), tr, border_radius=4)
+            th = max(14, round(tr.height * HIST_ROWS / len(hist)))
+            span = len(hist) - HIST_ROWS
+            ty = tr.bottom - th - round((tr.height - th) * self.hist_off / span)
+            pygame.draw.rect(self.screen, (150, 140, 125), (tr.x, ty, tr.width, th), border_radius=4)
+            self.hist_track = (tr, th, span)
         # End game: a small link in the bottom corner, away from the move buttons; it
         # asks "are you sure?" before anything happens.
         self.end_rect = None
@@ -967,7 +1001,7 @@ class Client:
         tx = x
         for seat in v["seats"]:
             i = seat["seat"]
-            label = seat["name"]
+            label = self.seat_name(i)
             tw = min(110, self.small.size(label)[0] + 26)
             r = pygame.Rect(tx, y, tw, 22)
             pygame.draw.rect(self.screen, YELLOW if r.collidepoint(mouse) else (250, 250, 245), r, border_radius=5)
@@ -1049,24 +1083,62 @@ class Client:
             lines.append(f"({n} more income choice{'s' if n > 1 else ''} after this)")
         return lines
 
+    def seat_name(self, seat):
+        """A player's name with their colour first ("Red D042 (300 sims)"): the engine's
+        colour names, which are the colours this client draws."""
+        cols = self.cfg.get("player_colors") or []
+        col = cols[seat] if seat < len(cols) else f"Seat {seat + 1}"
+        return f"{col} {self.view_seats()[seat]['name']}"
+
+    def view_seats(self):
+        return (self.view or {}).get("seats") or []
+
     def draw_result(self, res):
         lines = [l for l in (res.get("score") or "").splitlines() if l.strip() and "====" not in l]
         win = res.get("winner")
         if res.get("ended_by") is not None:
-            head = f"Game ended early by {self.view['seats'][res['ended_by']]['name']}; score so far:"
+            head = f"Game ended early by {self.seat_name(res['ended_by'])}; score so far:"
         elif win is None:
             head = "Game over: no winner (move cap)"
         else:
-            head = f"{self.view['seats'][win]['name']} wins — {res['reason']}"
+            head = f"{self.seat_name(win)} wins — {res['reason']}"
         bw = self.board_rect().width
-        box = pygame.Rect(30, 30, min(620, bw - 60), 40 + 18 * len(lines))
+        box = pygame.Rect(30, 42, min(620, bw - 60), 40 + 18 * len(lines))   # below the toolbar
         s = pygame.Surface(box.size, pygame.SRCALPHA)
         s.fill((255, 255, 255, 235))
         self.screen.blit(s, box.topleft)
         pygame.draw.rect(self.screen, BLACK, box, 2)
-        y = self.text(head, box.x + 12, box.y + 10, self.big, max_w=box.width - 24)
+        self.result_btn = self.small_button("Hide", box.right - 10, box.y + 8, align_right=True)
+        y = self.text(head, box.x + 12, box.y + 10, self.big, max_w=box.width - 24 - self.result_btn.width)
         for l in lines:
             y = self.text(l, box.x + 12, y, self.small, max_w=box.width - 24)
+
+    def hist_drag_to(self, py):
+        """Scrollbar drag: the thumb's centre follows the pointer."""
+        tr, th, span = self.hist_track
+        f = (tr.bottom - th / 2 - py) / max(1, tr.height - th)
+        self.hist_off = round(max(0.0, min(1.0, f)) * span)
+
+    def draw_result_mini(self):
+        """The hidden score box: just big enough for the button that brings it back."""
+        label = "Open summary >>"
+        w, h = self.small.size(label)[0] + 16 + 12, 24 + 12
+        box = pygame.Rect(30, 42, w, h)
+        s = pygame.Surface(box.size, pygame.SRCALPHA)
+        s.fill((255, 255, 255, 235))
+        self.screen.blit(s, box.topleft)
+        pygame.draw.rect(self.screen, BLACK, box, 2)
+        self.result_btn = self.small_button(label, box.x + 6, box.y + 6)
+
+    def small_button(self, label, x, y, align_right=False):
+        """A button like the toolbar's; returns its rect (x is its right edge if align_right)."""
+        w = self.small.size(label)[0] + 16
+        r = pygame.Rect(x - w if align_right else x, y, w, 24)
+        hov = r.collidepoint(pygame.mouse.get_pos())
+        pygame.draw.rect(self.screen, (240, 236, 225) if hov else (250, 250, 245), r, border_radius=6)
+        pygame.draw.rect(self.screen, DARK_GRAY, r, 1, border_radius=6)
+        self.text(label, r.x + 8, r.y + 6, self.small)
+        return r
 
     # -- loop --
     def run(self):
@@ -1100,6 +1172,17 @@ class Client:
                         self.send_move({"_cmd": "complete_turn", "label": "Complete Turn"})
                 elif e.type == pygame.KEYDOWN and e.key == pygame.K_h:
                     self.show_result = not self.show_result
+                elif (e.type == pygame.MOUSEBUTTONDOWN and e.button == 1 and self.hist_track
+                      and self.hist_track[0].inflate(8, 0).collidepoint(e.pos)):
+                    self.hist_drag = True
+                    self.hist_drag_to(e.pos[1])
+                elif e.type == pygame.MOUSEBUTTONUP and e.button == 1 and self.hist_drag:
+                    self.hist_drag = False
+                elif e.type == pygame.MOUSEMOTION and self.hist_drag:
+                    self.hist_drag_to(e.pos[1])
+                elif (e.type == pygame.MOUSEWHEEL and self.hist_rect
+                      and self.hist_rect.collidepoint(pygame.mouse.get_pos())):
+                    self.hist_off += e.y                   # wheel up = older moves
                 elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
                     self.click(e.pos)
                 elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 3:

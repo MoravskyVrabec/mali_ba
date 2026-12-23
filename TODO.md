@@ -308,6 +308,14 @@ placement is a turn), End Game with confirmation, the ini rule
 a hex menu before upgrades and mancala starts, centers drawn larger, city names behind
 the pieces (Highlight City Names), Show Regions. Both clients get every change.
 
+- **Clients, both (2026-12-22).** Player names start with their colour ("Red D042 (300
+  sims)"), named for the colours each client draws: web Red/Blue/Gold/Green/Purple,
+  pygame the engine's Red/Green/Blue/Violet/Pink, so they differ for the same seat
+  (the engine's score text says "Player 2 (Green)" while the web shows blue - maybe
+  unify the palettes some day). Hiding the end-of-game summary leaves an "Open summary
+  >>" button. Recent moves scroll back through the whole game (server now sends the
+  full history, not the last 200); any new move scrolls back to the newest. 3D city
+  names no longer draw over the summary.
 - **Board rules change: coast and regions (2026-12-22, mali_ba.ini).** Coast lost
   Dinguiraye's hex and the three hexes north of it (13 -> 9 hexes). Regions rebalanced to 13-14 hexes
   each (were 9-19); cities unchanged on purpose (geographically correct), so Coastal
