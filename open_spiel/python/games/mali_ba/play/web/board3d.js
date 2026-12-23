@@ -189,31 +189,39 @@ export function createBoard3D(container, opts) {
   }
 
   // ---------- regions ----------
+  // Each hex gets its region's colour as a light fill and a full border just inside its
+  // edge, so where two regions meet the two colours run side by side.
   function buildRegions() {
     clear(gRegions);
     const of = {};
     (cfg.regions || []).forEach((r, i) => r.hexes.forEach(h => { of[h.join(",")] = i; }));
-    const dirEdge = HEX_DIRS.map(d => { const p = px(d); const a = Math.atan2(p[1], p[0]) * 180 / Math.PI;
-      return ((Math.round((a - 30) / 60) % 6) + 6) % 6; });
-    const mats = {};
+    const RG = TH.region, mats = {}, fills = {};
+    const colorOf = ri => opts.regionColors[ri % opts.regionColors.length];
     const matFor = c => mats[c] || (mats[c] = new THREE.MeshBasicMaterial({ color: c }));
-    const y = TH.tile.height + TH.region.height / 2 + 0.1, k2 = 0.9;
+    const fillFor = c => fills[c] || (fills[c] = new THREE.MeshBasicMaterial({ color: c, transparent: true,
+      opacity: RG.fillOpacity, depthWrite: false }));
+    const fillGeo = new THREE.ShapeGeometry(hexShape(R * TH.tile.inset)).rotateX(-Math.PI / 2);
+    // Borders sit above the tallest (lifted) highlighted tile, so a highlight never
+    // tints them: every hex of a region shows the same border colour.
+    const y = 0.02 + TH.tile.height + Math.max(TH.playable.lift, TH.selected.lift) + RG.height / 2 + 0.1, k2 = RG.inset;
     for (const [k, ri] of Object.entries(of)) {
-      const h = parse(k), [cx, cz] = px(h);
-      HEX_DIRS.forEach((d, di) => {
-        const other = of[[h[0] + d[0], h[1] + d[1], h[2] + d[2]].join(",")];
-        const shared = other !== undefined && other !== ri;
-        const e = dirEdge[di], a0 = Math.PI / 3 * e, a1 = Math.PI / 3 * (e + 1);
+      const h = parse(k), [cx, cz] = px(h), col = colorOf(ri);
+      if (!tiles[k]) continue;
+      const fill = new THREE.Mesh(fillGeo, fillFor(col));
+      fill.position.set(cx, TH.tile.height + 0.12, cz); fill.renderOrder = 3;
+      fill.userData.own = true;   // shared geometry: disposing it more than once is harmless
+      gRegions.add(fill);
+      for (let e = 0; e < 6; e++) {
+        const a0 = Math.PI / 3 * e, a1 = Math.PI / 3 * (e + 1);
         const x0 = cx + R * k2 * Math.cos(a0), z0 = cz + R * k2 * Math.sin(a0);
         const x1 = cx + R * k2 * Math.cos(a1), z1 = cz + R * k2 * Math.sin(a1);
-        const len = Math.hypot(x1 - x0, z1 - z0);
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(len, TH.region.height, shared ? TH.region.sharedWidth : TH.region.width),
-                                   matFor(shared ? opts.regionShared : opts.regionColors[ri % opts.regionColors.length]));
+        const len = Math.hypot(x1 - x0, z1 - z0) + RG.width * 0.58;   // overlap at the corners
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(len, RG.height, RG.width), matFor(col));
         bar.userData.own = true;
         bar.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
         bar.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
         gRegions.add(bar);
-      });
+      }
     }
   }
 

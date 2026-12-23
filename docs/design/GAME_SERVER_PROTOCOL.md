@@ -287,8 +287,8 @@ the open seats. To play, click a highlighted hex or a move button. The wheel zoo
 right-drag, shift-drag or a touch drag pans. Hovering a move shows it on the board.
 Restart Turn and Complete Turn sit under the prompt; Enter also completes a turn.
 "End game…" at the bottom of the sidebar stops the game after a confirmation.
-Show Regions outlines each region's hexes in its own colour (edges between two regions
-in grey) and adds a colour key; Show City Names brings names in front of the pieces.
+Show Regions shades and outlines each hex in its region's colour (a light fill and a
+full border inside the hex) and adds a colour key; Highlight City Names brings names in front of the pieces.
 Both are remembered per browser. Each player's row in the sidebar shows their set points,
 goods and kinds, posts left, one pip per region (filled when they hold a rare good from
 it) and routes against the end condition; clicking a row opens a goods drawer over the

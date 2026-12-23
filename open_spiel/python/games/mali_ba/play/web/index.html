@@ -153,7 +153,7 @@ svg text { pointer-events: none; }
       <button id="topbtn" title="Look straight down, or back (T)">Top (T)</button>
       <button id="routesbtn" title="Show or hide trade routes (U)">Routes (U)</button>
       <button id="regionsbtn" class="hidden" title="Outline each region in its own colour (borders between regions in grey) (G)">Show Regions (G)</button>
-      <button id="namesbtn" title="City names in front of the pieces (off: behind them, so pieces stay visible) (Y)">Show City Names (Y)</button>
+      <button id="namesbtn" title="City names in front of the pieces (off: behind them, so pieces stay visible) (Y)">Highlight City Names (Y)</button>
     </div>
     <div id="result" class="hidden"></div>
     <div id="hexmenu" class="hidden" role="menu"></div>
@@ -507,9 +507,9 @@ function zoom(f, cx, cy) {
   G.vb = [cx - (cx - x) * f, cy - (cy - y) * f, w * f, h * f];
   applyVB();
 }
-function hexPoints(c) {
+function hexPoints(c, k = 1) {
   let s = "";
-  for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; s += `${c[0] + R * Math.cos(a)},${c[1] + R * Math.sin(a)} `; }
+  for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; s += `${c[0] + k * R * Math.cos(a)},${c[1] + k * R * Math.sin(a)} `; }
   return s;
 }
 function render() { renderBoard(); if (G && G.cfg && G.view) renderSide(); }
@@ -595,7 +595,7 @@ function renderBoard() {
     el("image", {"pointer-events": "none", href: G.cfg.map_url, x: x * R, y: y * R, width: w * R, height: h * R, preserveAspectRatio: "none", opacity: 0.9}, svg);
   }
   // Pieces never take clicks: a click anywhere on a hex is a click on that hex.
-  // City names sit behind the pieces (gNames) unless Show City Names brings them to
+  // City names sit behind the pieces (gNames) unless Highlight City Names brings them to
   // the front (drawn after the pieces); either way they never take clicks.
   const gHex = el("g", {}, svg), gRegions = el("g", {"pointer-events": "none"}, svg),
         gNames = el("g", {"pointer-events": "none"}, svg),
@@ -665,11 +665,10 @@ function renderBoard() {
 // Colour-blind-safe region colours (Okabe-Ito); the same list in pygame_client.py. Yellow
 // comes late: it is too close to the yellow that highlights playable hexes.
 const REGION_RGB = ["#E69F00", "#56B4E9", "#009E73", "#CC79A7", "#0072B2", "#D55E00", "#F0E442", "#999933"];
-const REGION_SHARED = "#8a8a8a";      // an edge between two regions
-// Neighbour direction -> the hex edge facing it (flat-top corners at 0, 60, ... degrees).
-const HEX_DIRS = [[1,-1,0],[1,0,-1],[0,1,-1],[-1,1,0],[-1,0,1],[0,-1,1]];
-const DIR_EDGE = HEX_DIRS.map(d => { const p = px(d); const a = Math.atan2(p[1], p[0]) * 180 / Math.PI;
-  return (((Math.round((a - 30) / 60)) % 6) + 6) % 6; });
+const REGION_SHARED = "#8a8a8a";      // no longer drawn; kept for board3d.js's options
+// Show Regions: a light fill and a full border just inside each hex, both in the region's
+// colour (as in the 3D view), so where two regions meet the two colours run side by side.
+const REGION_FILL_OPACITY = 0.22, REGION_INSET = 0.88, REGION_WIDTH = 2.2;
 function regionOf() {
   if (!G.regionOf) { G.regionOf = {}; (G.cfg.regions || []).forEach((r, i) => r.hexes.forEach(h => G.regionOf[key(h)] = i)); }
   return G.regionOf;
@@ -677,16 +676,10 @@ function regionOf() {
 function drawRegions(g) {
   const of = regionOf();
   for (const [k, ri] of Object.entries(of)) {
-    const h = k.split(",").map(Number), c = px(h);
-    HEX_DIRS.forEach((d, di) => {
-      const nk = key([h[0] + d[0], h[1] + d[1], h[2] + d[2]]), other = of[nk];
-      const shared = other !== undefined && other !== ri;
-      const e = DIR_EDGE[di], a0 = Math.PI / 3 * e, a1 = Math.PI / 3 * (e + 1), k2 = 0.9;  // inset a little
-      el("line", {x1: c[0] + R * k2 * Math.cos(a0), y1: c[1] + R * k2 * Math.sin(a0),
-                  x2: c[0] + R * k2 * Math.cos(a1), y2: c[1] + R * k2 * Math.sin(a1),
-                  stroke: shared ? REGION_SHARED : REGION_RGB[ri % REGION_RGB.length],
-                  "stroke-width": shared ? 1.6 : 2.4, "stroke-linecap": "round"}, g);
-    });
+    const c = px(k.split(",").map(Number)), col = REGION_RGB[ri % REGION_RGB.length];
+    el("polygon", {points: hexPoints(c), fill: col, "fill-opacity": REGION_FILL_OPACITY, stroke: "none"}, g);
+    el("polygon", {points: hexPoints(c, REGION_INSET), fill: "none", stroke: col,
+                   "stroke-width": REGION_WIDTH, "stroke-linejoin": "round"}, g);
   }
 }
 function showRegions() { try { return localStorage.getItem("maliba.regions") === "1"; } catch (e) { return !!window.__regions; } }

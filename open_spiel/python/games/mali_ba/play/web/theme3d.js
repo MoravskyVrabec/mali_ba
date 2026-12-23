@@ -26,7 +26,9 @@ export const THEME = {
     sun: 0xfff0d2, sunIntensity: 2.1, sunFrom: [-0.45, 1, 0.55],   // direction towards the sun
   },
   route: { radius: 0.9, lift: 7, opacity: 0.8, hoverRadius: 1.5 },
-  region: { width: 1.3, sharedWidth: 0.8, height: 0.3 },
+  // Show Regions: a border inside every hex (inset = fraction of the hex radius) and a
+  // light fill, both in the region's colour.
+  region: { width: 1.6, height: 0.3, inset: 0.88, fillOpacity: 0.22 },
   // Meeples that look metallic (indices into MEEPLE_RGB: silver, gold, bronze, copper).
   meepleMetal: { 2: 0.35, 5: 0.45, 7: 0.4, 8: 0.3 },
   meeplePose: "flat",            // "flat" (lying on the board) or "standing"

@@ -306,8 +306,17 @@ Since then (2026-10-18/19): protocol 2 (Restart Turn / Complete Turn; each token
 placement is a turn), End Game with confirmation, the ini rule
 `block_consecutive_income` (off for human play via the server's PLAY_RULES; built),
 a hex menu before upgrades and mancala starts, centers drawn larger, city names behind
-the pieces (Show City Names), Show Regions. Both clients get every change.
+the pieces (Highlight City Names), Show Regions. Both clients get every change.
 
+- **Board rules change: coast and regions (2026-12-22, mali_ba.ini).** Coast lost
+  Dinguiraye's hex and the three hexes north of it (13 -> 9 hexes). Regions rebalanced to 13-14 hexes
+  each (were 9-19); cities unchanged on purpose (geographically correct), so Coastal
+  Center has 4 cities and four regions 2 - revisit if it unbalances play. Affects
+  Timbuktu-to-coast and rare-good-per-region: start a new training series; older
+  checkpoints, buffers and probe sets are from the old board.
+  Show Regions (all three views) now fills each hex lightly and draws a full border
+  inside it in the region's colour (no grey shared edges); 3D borders sit above
+  highlights so they never change colour. "Show City Names" renamed "Highlight City Names".
 - **Shortcut keys, both clients (2026-12-22).** Complete Turn (C), Restart Turn (R),
   Start a mancala (S, in the hex menu), Place a trading post (P), Don't place a post (D),
   Cancel (Esc). Move keys come from the server (`key` in describe.py, documented in
@@ -316,7 +325,7 @@ the pieces (Show City Names), Show Regions. Both clients get every change.
   "Place a trading post?" also opens the hex menu by itself beside the post's hex (same
   choices as the sidebar, plus Cancel; no focus, so Enter can't decline by accident);
   clicking that hex reopens it. Both clients.
-  View keys (both clients, anyone): Routes (U), Show Regions (G), Show City Names (Y),
+  View keys (both clients, anyone): Routes (U), Show Regions (G), Highlight City Names (Y),
   Fit (F), + / - zoom; web 3D also Top (T). pygame's routes key is now U (not R or O).
   3D starting/Fit tilt now 10 degrees from overhead (was 49); server sends no-cache for
   the page and scripts, and the page reloads itself when the client files change

@@ -24,9 +24,9 @@ first. The wheel zooms the board and scrolls the move list; right-drag pans. Res
 Turn (R) puts the game back to the start of your turn; when your turn is done, Complete
 Turn (C or Enter) passes play on. Moves with a shortcut show it after their label: S
 starts the mancala in a hex's menu, P places a trading post, D declines it; Esc cancels
-a hex menu. The Routes and Show City Names buttons (top left of the
+a hex menu. The Routes and Highlight City Names buttons (top left of the
 board) toggle trade routes and bring city names in front of the pieces; Show Regions
-outlines each region in its own colour (both remembered in
+shades and outlines each hex in its region's colour (both remembered in
 ~/.config/mali_ba/pygame_client.json). Click a player's row in the sidebar for their goods
 drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, + and - zoom, U toggles trade routes, G regions, Y city names,
 H hides the final score, Esc closes a menu or quits. "End game..." (bottom right of the
@@ -57,12 +57,12 @@ SIDEBAR_W = 340
 # (an upgrade, a mancala start) opens a menu by the hex first, even when it is the only
 # choice there, so a costly decision is never made by one stray click.
 ONE_CLICK = {"mancala_step", "place_token"}
-# Colour-blind-safe region colours (Okabe-Ito), as in web/index.html; grey = an edge
-# between two regions. Yellow comes late: too close to the playable-hex highlight.
+# Colour-blind-safe region colours (Okabe-Ito), as in web/index.html. Yellow comes late: too close to the playable-hex highlight.
 REGION_RGB = [(0xE6, 0x9F, 0x00), (0x56, 0xB4, 0xE9), (0x00, 0x9E, 0x73), (0xCC, 0x79, 0xA7),
               (0x00, 0x72, 0xB2), (0xD5, 0x5E, 0x00), (0xF0, 0xE4, 0x42), (0x99, 0x99, 0x33)]
-REGION_SHARED = (0x8A, 0x8A, 0x8A)
-HEX_DIRS = ((1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1))
+# Show Regions look (as in the web views): fill alpha (0-255) and the border inset.
+REGION_FILL_ALPHA = 56
+REGION_INSET = 0.88
 PREFS_FILE = os.path.expanduser("~/.config/mali_ba/pygame_client.json")
 
 
@@ -534,7 +534,7 @@ class Client:
 
     def draw_board(self, highlight, selected):
         """The board, drawn here rather than by the old GUI's draw_board_state so the
-        order can differ: city names behind the pieces (unless Show City Names is on)
+        order can differ: city names behind the pieces (unless Highlight City Names is on)
         and centers drawn larger than posts."""
         vd, c, z = visualizer_drawing, self.cache, self.zoom
         for h in c.valid_hexes:
@@ -561,22 +561,24 @@ class Client:
             self.draw_city_names(faded=False)
 
     def draw_regions(self):
-        """Each region's hexes outlined in its colour; an edge between two regions grey."""
-        size = HEX_SIZE / 2.0 * self.zoom * 0.9           # inset a little inside the hex
-        width = max(2, round(size * 0.13))
+        """Each hex gets its region's colour as a light fill and a full border just inside
+        its edge (as in the web views), so where two regions meet the colours run side by side."""
+        r = HEX_SIZE / 2.0 * self.zoom
+        width = max(2, round(r * REGION_INSET * 0.12))
+        fill = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        borders = []
         for h, ri in self.region_of.items():
             cx, cy = self.hex_to_pixel(h)
-            for d in HEX_DIRS:
-                n = HexCoord(h.x + d[0], h.y + d[1], h.z + d[2])
-                other = self.region_of.get(n)
-                shared = other is not None and other != ri
-                nx, ny = self.hex_to_pixel(n)                  # the edge facing that neighbour
-                e = round((math.degrees(math.atan2(ny - cy, nx - cx)) - 30) / 60) % 6
-                a0, a1 = math.radians(60 * e), math.radians(60 * (e + 1))
-                pygame.draw.line(self.screen, REGION_SHARED if shared else REGION_RGB[ri % len(REGION_RGB)],
-                                 (round(cx + size * math.cos(a0)), round(cy + size * math.sin(a0))),
-                                 (round(cx + size * math.cos(a1)), round(cy + size * math.sin(a1))),
-                                 max(1, width - 1) if shared else width)
+            col = REGION_RGB[ri % len(REGION_RGB)]
+            corners = lambda k: [(cx + k * r * math.cos(math.radians(60 * i)),
+                                  cy + k * r * math.sin(math.radians(60 * i))) for i in range(6)]
+            pygame.draw.polygon(fill, (*col, REGION_FILL_ALPHA), corners(1.0))
+            borders.append((col, corners(REGION_INSET)))
+        self.screen.blit(fill, (0, 0))
+        for col, pts in borders:
+            pygame.draw.lines(self.screen, col, True, pts, width)
+            for p in pts:                                   # round the corners: no notches
+                pygame.draw.circle(self.screen, col, (round(p[0]), round(p[1])), max(1, width // 2))
 
     def draw_region_legend(self):
         regions = self.cfg.get("regions") or []
@@ -641,13 +643,13 @@ class Client:
             self.screen.blit(text, r)
 
     def draw_toolbar(self):
-        """Routes and Show City Names, over the board's top-left corner (as on the web)."""
+        """Routes and Highlight City Names, over the board's top-left corner (as on the web)."""
         self.tool_buttons = []
         x, y = 10, 10
         tools = [("routes", "Routes (U)", self.show_routes)]
         if self.region_of:
             tools.append(("regions", "Show Regions (G)", self.show_regions))
-        tools.append(("names", "Show City Names (Y)", self.names_front))
+        tools.append(("names", "Highlight City Names (Y)", self.names_front))
         for what, label, on in tools:
             w = self.small.size(label)[0] + 16
             r = pygame.Rect(x, y, w, 24)
