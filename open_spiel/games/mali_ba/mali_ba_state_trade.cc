@@ -101,6 +101,16 @@ int Mali_BaState::CountTradingCentersAt(const HexCoord& hex) const {
     return count;
 }
 
+bool Mali_BaState::CanUpgradePostAt(const HexCoord& hex, PlayerColor player) const {
+    if (!HasPlayerPostOrCenterAt(hex, player) || GetPlayerPostType(hex, player) != TradePostType::kPost) {
+        return false;
+    }
+    if (GetGame()->GetCityAt(hex) != nullptr) {
+        return true;   // cities: any number of players may have trading centers
+    }
+    return CountTradingCentersAt(hex) < game_->NumPlayers() - 1;
+}
+
 bool Mali_BaState::CanPlaceTradingPostAt(const HexCoord& hex, PlayerColor player) const {
     // 1. Check if player already has a post or center here
     if (HasPlayerPostOrCenterAt(hex, player)) {
@@ -115,24 +125,11 @@ bool Mali_BaState::CanPlaceTradingPostAt(const HexCoord& hex, PlayerColor player
         return false;
     }
     
-    // 3. Check if this is a city - cities vs. non-cities have special rules for trading centers
-    bool is_city = false;
-    for (const auto& city : GetGame()->GetCities()) {
-        if (city.location == hex) {
-            is_city = true;
-            break;
-        }
-    }
-    // For non-city hexes, check the (n-1) trading centers limit
-    if (!is_city) {
-        int center_count = CountTradingCentersAt(hex);
-        int player_count = game_->NumPlayers();
-        
-        if (center_count >= player_count - 1) {
-            return false; // Already at max trading centers for this hex
-        }
-    }
-    
+    // 3. Any number of players may have trading posts in a hex (rules 0.8). The (n-1)
+    //    limit is on trading centers, so it is checked on upgrade (CanUpgradePostAt), not
+    //    here. Until 2026-12-22 it was checked here instead, which blocked new posts on a
+    //    hex with n-1 centers and let a hex's posts all upgrade (n centers).
+
     // 4. Check if there's at least one meeple here or if player has resources
     const auto& meeples = GetMeeplesAt(hex);
     if (!meeples.empty()) {

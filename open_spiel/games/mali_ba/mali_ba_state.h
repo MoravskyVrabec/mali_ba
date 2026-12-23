@@ -194,6 +194,9 @@ namespace mali_ba
         void AddTradingPost(const HexCoord &hex, PlayerColor player, TradePostType type);
         void UpgradeTradingPost(const HexCoord &hex, PlayerColor player);
         bool CanPlaceTradingPostAt(const HexCoord &hex, PlayerColor player) const;
+        // The player has a trading post (not a center) here that the (n-1) centers rule
+        // lets them upgrade: a non-city hex holds at most NumPlayers()-1 trading centers.
+        bool CanUpgradePostAt(const HexCoord &hex, PlayerColor player) const;
         int CountTradingCentersAt(const HexCoord &hex) const;
         bool HasPlayerPostOrCenterAt(const HexCoord &hex, PlayerColor player) const;
         bool CreateTradeRoute(const std::vector<HexCoord>& hexes, PlayerColor player);

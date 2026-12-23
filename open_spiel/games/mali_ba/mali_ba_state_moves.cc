@@ -997,7 +997,7 @@ namespace open_spiel
                     }
                 }
 
-                if (player_has_post_here) {
+                if (player_has_post_here && CanUpgradePostAt(hex_to_upgrade, player_color)) {   // (n-1) centers rule
                     Move basic_upgrade_move;
                     basic_upgrade_move.type = ActionType::kPlaceTCenter;
                     basic_upgrade_move.start_hex = hex_to_upgrade;

@@ -377,8 +377,7 @@ namespace open_spiel
                     if (HasSufficientResourcesForUpgrade(current_player_id_)) {
                         for (int i = 0; i < GetGame()->NumHexes(); ++i) {
                             HexCoord hex = GetGame()->IndexToCoord(i);
-                            if (HasPlayerPostOrCenterAt(hex, current_player_color_) && 
-                                GetPlayerPostType(hex, current_player_color_) == TradePostType::kPost) {
+                            if (CanUpgradePostAt(hex, current_player_color_)) {   // incl. the (n-1) centers rule
                                 result.actions.push_back(kUpgradeBase + i);
                                 result.counts.upgrade_moves++;
                             }
