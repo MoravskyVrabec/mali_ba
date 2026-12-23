@@ -17,7 +17,27 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/CSS2DRenderer.js";
 import * as T from "./theme3d.js";
 
 const SQ3 = Math.sqrt(3);
-const HEX_DIRS = [[1, -1, 0], [1, 0, -1], [0, 1, -1], [-1, 1, 0], [-1, 0, 1], [0, -1, 1]];
+// Route lanes: each player's routes run a little to one side of the hex centres (by seat),
+// so where two players' routes share hexes both colours show side by side. Returns the
+// shifted line (two points per segment, with a short jog at each hex) and one bead
+// position per hex. The side is taken from the segment's direction ignoring which way
+// the route travels, so opposite-running routes still keep their own lanes.
+function routeLanes(pts, d) {
+  if (!d || pts.length < 2) return { line: pts, beads: pts };
+  const line = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    let dx = x1 - x0, dy = y1 - y0;
+    if (dx < 0 || (dx === 0 && dy < 0)) { dx = -dx; dy = -dy; }
+    const l = Math.hypot(dx, dy) || 1, nx = -dy / l * d, ny = dx / l * d;
+    line.push([x0 + nx, y0 + ny], [x1 + nx, y1 + ny]);
+  }
+  const beads = pts.map((_, j) => {
+    const a = line[Math.max(0, 2 * j - 1)], b = line[Math.min(line.length - 1, 2 * j)];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  });
+  return { line, beads };
+}
 const DEFAULT_TILT = 10 * Math.PI / 180;   // from straight down (10 degrees; 49 until 2026-12-22, then 24)
 const TOP_TILT = 0.0001;
 
@@ -231,14 +251,17 @@ export function createBoard3D(container, opts) {
   function buildOverlay(m) {
     clear(gOverlay);
     const wp = (k, lift) => { const [x, z] = px(typeof k === "string" ? parse(k) : k); return new THREE.Vector3(x, lift, z); };
-    for (const rt of m.routes || []) {
-      const g = T.makeRoute(rt.hexes.map(h => wp(h, TH.route.lift)), opts.playerColors[rt.owner] || "#999999", false);
+    // Each player's routes in their own lane (routeLanes): shifted sideways by seat.
+    const nSeats = (cfg.player_colors || []).length || 3;
+    const route = (rt, lift, hover) => {
+      const lane = routeLanes(rt.hexes.map(h => px(typeof h === "string" ? parse(h) : h)),
+                              (rt.owner - (nSeats - 1) / 2) * R * TH.route.lane);
+      const v3 = p => new THREE.Vector3(p[0], lift, p[1]);
+      const g = T.makeRoute(lane.line.map(v3), opts.playerColors[rt.owner] || "#999999", hover, lane.beads.map(v3));
       g.traverse(o => { o.userData.own = true; }); gOverlay.add(g);
-    }
-    if (m.hoverRoute) {
-      const g = T.makeRoute(m.hoverRoute.hexes.map(h => wp(h, TH.route.lift + 1)), opts.playerColors[m.hoverRoute.owner] || "#999999", true);
-      g.traverse(o => { o.userData.own = true; }); gOverlay.add(g);
-    }
+    };
+    for (const rt of m.routes || []) route(rt, TH.route.lift, false);
+    if (m.hoverRoute) route(m.hoverRoute, TH.route.lift + 1, true);
     const ring = (k, r, t) => { const o = T.makeRing(R * r, t); o.userData.own = true; o.position.copy(wp(k, TH.tile.height + 1.2)); gOverlay.add(o); };
     for (const k of m.filter || []) ring(k, 0.82, 0.9);
     if (m.hoverHex) ring(m.hoverHex, 0.86, 1.2);

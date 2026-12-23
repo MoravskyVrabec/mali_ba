@@ -66,6 +66,7 @@ REGION_RGB = [(0xE6, 0x9F, 0x00), (0x56, 0xB4, 0xE9), (0x00, 0x9E, 0x73), (0xCC,
 REGION_FILL_ALPHA = 56
 REGION_INSET = 0.88
 HIST_ROWS = 4                # rows in the Recent moves box
+ROUTE_LANE = 0.14            # lane spacing between seats' routes, in hex radii (as on the web)
 PREFS_FILE = os.path.expanduser("~/.config/mali_ba/pygame_client.json")
 
 
@@ -574,7 +575,8 @@ class Client:
         if self.show_routes:
             for route in c.trade_routes or []:
                 if route and route.hexes:
-                    vd.draw_trade_route(self.screen, route, self.hex_to_pixel, z)
+                    vd.draw_trade_route(self.screen, route, self.hex_to_pixel, z,
+                                        self.route_lane(getattr(route.owner, "value", route.owner)))
         if self.names_front:
             self.draw_city_names(faded=False)
 
@@ -664,7 +666,7 @@ class Client:
         """Routes and Highlight City Names, over the board's top-left corner (as on the web)."""
         self.tool_buttons = []
         x, y = 10, 10
-        tools = [("routes", "Routes (U)", self.show_routes)]
+        tools = [("routes", "Show Routes (U)", self.show_routes)]
         if self.region_of:
             tools.append(("regions", "Show Regions (G)", self.show_regions))
         tools.append(("names", "Highlight City Names (Y)", self.names_front))
@@ -754,6 +756,11 @@ class Client:
         self.screen.blit(self.map_scaled[1], (round(ox + x * size), round(oy + y * size)))
         self.screen.set_clip(None)
 
+    def route_lane(self, seat):
+        """Pixels to shift a seat's routes sideways (its lane; as in the web views)."""
+        n = len(self.cfg.get("player_colors") or []) or 3
+        return (seat - (n - 1) / 2) * HEX_SIZE / 2.0 * self.zoom * ROUTE_LANE
+
     def draw_route_marks(self):
         size = HEX_SIZE / 2.0 * self.zoom
         for h in self.route_filter:
@@ -761,9 +768,11 @@ class Client:
         pos = pygame.mouse.get_pos()
         for rect, m in self.buttons:
             if m.get("hexes") and rect.collidepoint(pos):
-                pts = [self.hex_to_pixel(HexCoord(*h)) for h in m["hexes"]]
-                col = PLAYER_COLOR_DICT.get(PlayerColor.from_int(self.view["current_seat"]), GRAY)
-                for p in pts:
+                seat = self.view["current_seat"]
+                pts, dots = visualizer_drawing.route_lanes(
+                    [self.hex_to_pixel(HexCoord(*h)) for h in m["hexes"]], self.route_lane(seat))
+                col = PLAYER_COLOR_DICT.get(PlayerColor.from_int(seat), GRAY)
+                for p in dots:
                     pygame.draw.circle(self.screen, BLACK, p, int(size * 0.45))
                     pygame.draw.circle(self.screen, col, p, int(size * 0.38))
                 if len(pts) > 1:

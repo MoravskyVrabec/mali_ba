@@ -25,7 +25,9 @@ export const THEME = {
     hemiSky: 0xfff3dc, hemiGround: 0x6e4b2e, hemiIntensity: 1.5,
     sun: 0xfff0d2, sunIntensity: 2.1, sunFrom: [-0.45, 1, 0.55],   // direction towards the sun
   },
-  route: { radius: 0.9, lift: 7, opacity: 0.8, hoverRadius: 1.5 },
+  // lane: how far each seat's routes sit from the next seat's, in hex radii (so routes
+  // sharing hexes show side by side).
+  route: { radius: 0.9, lift: 7, opacity: 0.8, hoverRadius: 1.5, lane: 0.14 },
   // Show Regions: a border inside every hex (inset = fraction of the hex radius) and a
   // light fill, both in the region's colour.
   region: { width: 1.6, height: 0.3, inset: 0.88, fillOpacity: 0.22 },
@@ -141,7 +143,7 @@ export function makeRing(radius, thick) {
 }
 
 // A route through hex centres (points already in world space).
-export function makeRoute(points, color, hover) {
+export function makeRoute(points, color, hover, beads = points) {
   const path = new THREE.CurvePath();
   for (let i = 1; i < points.length; i++) path.add(new THREE.LineCurve3(points[i - 1], points[i]));
   const r = hover ? THEME.route.hoverRadius : THEME.route.radius;
@@ -150,7 +152,7 @@ export function makeRoute(points, color, hover) {
     const tube = new THREE.TubeGeometry(path, Math.max(8, points.length * 8), r, 8, false);
     g.add(new THREE.Mesh(tube, hover ? mat(color) : mat(color, { transparent: true, opacity: THEME.route.opacity })));
   }
-  for (const p of points) {   // a bead at each hex (bigger on the hovered option)
+  for (const p of beads) {    // a bead at each hex (bigger on the hovered option)
     const b = new THREE.Mesh(new THREE.SphereGeometry(hover ? r * 2.4 : r * 1.4, 16, 12), mat(color));
     b.position.copy(p);
     g.add(b);

@@ -154,7 +154,7 @@ svg text { pointer-events: none; }
       <button id="zin" title="Zoom in (+)">+</button><button id="zout" title="Zoom out (&minus;)">&minus;</button>
       <button id="zfit" title="Fit the board (F)">Fit (F)</button>
       <button id="topbtn" title="Look straight down, or back (T)">Top (T)</button>
-      <button id="routesbtn" title="Show or hide trade routes (U)">Routes (U)</button>
+      <button id="routesbtn" title="Show or hide trade routes (U)">Show Routes (U)</button>
       <button id="regionsbtn" class="hidden" title="Outline each region in its own colour (borders between regions in grey) (G)">Show Regions (G)</button>
       <button id="namesbtn" title="City names in front of the pieces (off: behind them, so pieces stay visible) (Y)">Highlight City Names (Y)</button>
     </div>
@@ -659,12 +659,12 @@ function renderBoard() {
     });
   }
   // declared trade routes
-  if (G.showRoutes) for (const rt of b.tradeRoutes || []) drawRoute(gItems, rt.hexes.map(h => h.split(",").map(Number)), PLAYER_RGB[rt.owner], 0.55);
+  if (G.showRoutes) for (const rt of b.tradeRoutes || []) drawRoute(gItems, rt.hexes.map(h => h.split(",").map(Number)), rt.owner, 0.55);
   if (front) svg.insertBefore(gCity, gTop);
   // route choice: filter marks and the hovered option
   for (const k of G.filter) { const c = px(k.split(",").map(Number));
     el("circle", {cx: c[0], cy: c[1], r: R * 0.82, fill: "none", stroke: "#000", "stroke-width": 1.8}, gTop); }
-  if (G.hoverMove && G.hoverMove.hexes) drawRoute(gTop, G.hoverMove.hexes, PLAYER_RGB[v.current_seat], 1, true);
+  if (G.hoverMove && G.hoverMove.hexes) drawRoute(gTop, G.hoverMove.hexes, v.current_seat, 1, true);
   if (G.hoverMove && G.hoverMove.hex) { const c = px(G.hoverMove.hex);
     el("circle", {cx: c[0], cy: c[1], r: R * 0.85, fill: "none", stroke: "#000", "stroke-width": 2.2}, gTop); }
 }
@@ -691,13 +691,37 @@ function drawRegions(g) {
 }
 function showRegions() { try { return localStorage.getItem("maliba.regions") === "1"; } catch (e) { return !!window.__regions; } }
 
-function drawRoute(g, hexes, col, op, big) {
-  const pts = hexes.map(px).map(p => p.join(",")).join(" ");
+// Route lanes: each player's routes run a little to one side of the hex centres (by seat),
+// so where two players' routes share hexes both colours show side by side. Returns the
+// shifted line (two points per segment, with a short jog at each hex) and one bead
+// position per hex. The side is taken from the segment's direction ignoring which way
+// the route travels, so opposite-running routes still keep their own lanes.
+function routeLanes(pts, d) {
+  if (!d || pts.length < 2) return { line: pts, beads: pts };
+  const line = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    let dx = x1 - x0, dy = y1 - y0;
+    if (dx < 0 || (dx === 0 && dy < 0)) { dx = -dx; dy = -dy; }
+    const l = Math.hypot(dx, dy) || 1, nx = -dy / l * d, ny = dx / l * d;
+    line.push([x0 + nx, y0 + ny], [x1 + nx, y1 + ny]);
+  }
+  const beads = pts.map((_, j) => {
+    const a = line[Math.max(0, 2 * j - 1)], b = line[Math.min(line.length - 1, 2 * j)];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  });
+  return { line, beads };
+}
+const ROUTE_LANE = 0.14;      // lane spacing in hex radii (as THEME.route.lane in 3D)
+function drawRoute(g, hexes, seat, op, big) {
+  const col = PLAYER_RGB[seat] || "#999", n = (G.cfg.player_colors || []).length || 3;
+  const lane = routeLanes(hexes.map(px), (seat - (n - 1) / 2) * R * ROUTE_LANE);
+  const pts = lane.line.map(p => p.join(",")).join(" ");
   if (hexes.length > 1) {
     el("polyline", {points: pts, fill: "none", stroke: "#000", "stroke-width": big ? 4.5 : 2.6, opacity: op, "stroke-linejoin": "round"}, g);
     el("polyline", {points: pts, fill: "none", stroke: col, "stroke-width": big ? 3 : 1.6, opacity: op, "stroke-linejoin": "round"}, g);
   }
-  if (big) for (const h of hexes) { const c = px(h);
+  if (big) for (const c of lane.beads) {
     el("circle", {cx: c[0], cy: c[1], r: R * 0.32, fill: col, stroke: "#000", "stroke-width": 1}, g); }
 }
 function showHover(k) {
@@ -876,7 +900,7 @@ $("viewbtn").onclick = () => {
   if (G && G.menuOpen) closeHexMenu();
   renderBoard();
 };
-$("routesbtn").onclick = () => { G.showRoutes = !G.showRoutes; render(); };
+$("routesbtn").onclick = () => { G.showRoutes = !G.showRoutes; $("routesbtn").classList.toggle("on", G.showRoutes); render(); };
 // City names in front of the pieces: a per-browser preference (off = behind).
 function namesFront() { try { return localStorage.getItem("maliba.namesFront") === "1"; } catch (e) { return !!window.__namesFront; } }
 function syncNamesBtn() { $("namesbtn").classList.toggle("on", namesFront()); }
@@ -890,6 +914,7 @@ function syncRegionsBtn() {
   const has = !!(G && G.cfg && (G.cfg.regions || []).length);
   $("regionsbtn").classList.toggle("hidden", !has);
   $("regionsbtn").classList.toggle("on", showRegions());
+  $("routesbtn").classList.toggle("on", !!(G && G.showRoutes));   // on by default
   const leg = $("regionlegend");
   leg.classList.toggle("hidden", !has || !showRegions());
   if (has) leg.innerHTML = G.cfg.regions.map((r, i) =>

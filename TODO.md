@@ -333,7 +333,7 @@ the pieces (Highlight City Names), Show Regions. Both clients get every change.
   "Place a trading post?" also opens the hex menu by itself beside the post's hex (same
   choices as the sidebar, plus Cancel; no focus, so Enter can't decline by accident);
   clicking that hex reopens it. Both clients.
-  View keys (both clients, anyone): Routes (U), Show Regions (G), Highlight City Names (Y),
+  View keys (both clients, anyone): Show Routes (U, on by default), Show Regions (G), Highlight City Names (Y),
   Fit (F), + / - zoom; web 3D also Top (T). pygame's routes key is now U (not R or O).
   3D starting/Fit tilt now 10 degrees from overhead (was 49); server sends no-cache for
   the page and scripts, and the page reloads itself when the client files change

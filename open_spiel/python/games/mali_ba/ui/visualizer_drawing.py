@@ -264,11 +264,35 @@ def draw_meeple_stack(screen: pygame.Surface, hex_coord: HexCoord, meeples: List
             else: break # Should not be needed if logic above is correct
         if current_meeple_index >= total_meeples: break
 
+def route_lanes(pts, d):
+    """Route lanes: the route's points shifted sideways by d pixels (two points per segment,
+    with a short jog at each hex), plus one dot position per hex. The side comes from the
+    segment's direction ignoring travel direction, so opposite-running routes keep their
+    lanes. Used so routes of different players that share hexes show side by side."""
+    if not d or len(pts) < 2:
+        return list(pts), list(pts)
+    line = []
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        dx, dy = x1 - x0, y1 - y0
+        if dx < 0 or (dx == 0 and dy < 0):
+            dx, dy = -dx, -dy
+        l = math.hypot(dx, dy) or 1.0
+        nx, ny = -dy / l * d, dx / l * d
+        line += [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny)]
+    dots = []
+    for j in range(len(pts)):
+        a, b = line[max(0, 2 * j - 1)], line[min(len(line) - 1, 2 * j)]
+        dots.append(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+    return line, dots
+
+
 def draw_trade_route(screen: pygame.Surface, route: TradeRoute, 
-                    hex_to_pixel_func: HexToPixelFunc, zoom: float):
-    """Draws a trade route connecting hexes."""
+                    hex_to_pixel_func: HexToPixelFunc, zoom: float, lane_offset: float = 0.0):
+    """Draws a trade route connecting hexes, shifted sideways by lane_offset pixels
+    (route_lanes; 0 = through the hex centres)."""
     if len(route.hexes) < 2:
         return
+    line_pts, dot_pts = route_lanes([hex_to_pixel_func(h) for h in route.hexes], lane_offset)
         
     color = PLAYER_COLOR_DICT.get(route.owner, GRAY)
     
@@ -283,12 +307,9 @@ def draw_trade_route(screen: pygame.Surface, route: TradeRoute,
         line_style = "solid"
     
     # Draw lines connecting the hexes in order
-    for i in range(len(route.hexes) - 1):
-        start_hex = route.hexes[i]
-        end_hex = route.hexes[i + 1]
-        
-        start_x, start_y = hex_to_pixel_func(start_hex)
-        end_x, end_y = hex_to_pixel_func(end_hex)
+    for i in range(len(line_pts) - 1):
+        start_x, start_y = line_pts[i]
+        end_x, end_y = line_pts[i + 1]
         
         # Draw line based on style
         line_width = max(2, int(zoom * 2))
@@ -336,8 +357,7 @@ def draw_trade_route(screen: pygame.Surface, route: TradeRoute,
                 drawing = not drawing  # Toggle between dash and gap
         
     # Draw dots at each point for emphasis
-    for hex_coord in route.hexes:
-        x, y = hex_to_pixel_func(hex_coord)
+    for x, y in dot_pts:
         dot_radius = max(3, int(zoom * 3))
         
         # For inactive routes, draw hollow dots
@@ -351,7 +371,7 @@ def draw_trade_route(screen: pygame.Surface, route: TradeRoute,
         # Find a position to display route info
         if len(route.hexes) > 0:
             # Place info near first hex in route
-            info_x, info_y = hex_to_pixel_func(route.hexes[0])
+            info_x, info_y = dot_pts[0]
             
             # Draw route ID
             route_id_text = f"Route #{route.id}"
