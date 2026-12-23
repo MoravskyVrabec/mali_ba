@@ -116,6 +116,9 @@ void init_pyspiel_games_mali_ba(::pybind11::module &m) {
         .def("set_goods_choice_seats", &mali_ba::Mali_BaState::SetGoodsChoiceSeats,
              "Seats that choose their own goods (upgrade payment, income); [] = the engine chooses.")
         .def("get_goods_choice_seats", &mali_ba::Mali_BaState::GetGoodsChoiceSeats)
+        .def("set_income_block_seats", &mali_ba::Mali_BaState::SetIncomeBlockSeats,
+             "Seats that may not take income twice in a row (bots in human play); [] = none.")
+        .def("get_income_block_seats", &mali_ba::Mali_BaState::GetIncomeBlockSeats)
         .def("get_score_breakdown_string", &mali_ba::Mali_BaState::GetScoreBreakdownString)
         .def("current_phase", &mali_ba::Mali_BaState::CurrentPhase)
         .def("is_near_win", &mali_ba::Mali_BaState::IsNearWin,

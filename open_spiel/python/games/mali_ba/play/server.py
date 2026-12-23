@@ -403,7 +403,8 @@ if os.path.isdir(WEB_DIR):
 
 
 # Human play differs from training only in these ini values (each can be changed with
-# --rule KEY=VALUE). block_consecutive_income is a training aid, not a game rule.
+# --rule KEY=VALUE). block_consecutive_income is a training aid, not a game rule; bots
+# stay bound by it anyway, per seat (session.py, set_income_block_seats).
 PLAY_RULES = {"block_consecutive_income": "false"}
 
 

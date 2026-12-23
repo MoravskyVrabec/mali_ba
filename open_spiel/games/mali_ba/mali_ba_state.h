@@ -66,7 +66,7 @@ namespace mali_ba
         std::vector<Move> moves_history_;
         std::vector<double> cumulative_returns_;
         bool is_terminal_;
-        std::array<bool, 3> last_was_income_;
+        std::array<bool, 5> last_was_income_;
         int final_round_end_seat_;
         int game_end_triggered_by_player_;
         std::string game_end_reason_;
@@ -158,6 +158,14 @@ namespace mali_ba
         void SetGoodsChoiceSeats(const std::vector<int>& seats);
         std::vector<int> GetGoodsChoiceSeats() const;
         bool ChoosesOwnGoods(Player player) const;
+        // Seats that may not take income on two turns in a row (bots in human play: they
+        // were trained with block_consecutive_income, which the game server turns off so
+        // humans are not bound by it). Not a game rule; invisible to the players. Empty,
+        // the default and in training: only block_consecutive_income applies. Copied by
+        // Clone(), so a bot's search obeys it too.
+        void SetIncomeBlockSeats(const std::vector<int>& seats);
+        std::vector<int> GetIncomeBlockSeats() const;
+        bool IncomeBlockedFor(Player player) const;
         std::string GetScoreBreakdownString() const;
         // Every player's current score, as the game would score it if it ended now.
         std::vector<double> ComputeScores(bool log_breakdown = false) const;
@@ -274,7 +282,7 @@ namespace mali_ba
         std::vector<HexCoord> current_mancala_path_;
         HexCoord current_mancala_hex_;
         HexCoord last_action_hex_; // Tracks where token landed or post upgraded
-        std::array<bool, 3> last_was_income_ = {false, false, false};
+        std::array<bool, 5> last_was_income_ = {};   // per seat (up to 5 players)
         bool pending_route_declaration_ = false;
 
         // --- Goods choices (SetGoodsChoiceSeats) ---
@@ -290,6 +298,7 @@ namespace mali_ba
             std::vector<IncomeOutcome> options;
         };
         std::vector<bool> goods_choice_seats_;          // per seat; empty = nobody
+        std::vector<bool> income_block_seats_;          // per seat (SetIncomeBlockSeats); empty = nobody
         HexCoord pending_upgrade_hex_;                  // kUpgradePayment: the post being upgraded
         int upgrade_common_paid_ = 0;                   // kUpgradePayment: common goods paid so far
         IncomeOutcome pending_income_;                  // kIncomeChoice: fixed income + choices made

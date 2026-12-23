@@ -138,6 +138,12 @@ class GameSession:
                              if choose_goods and hasattr(self._ms(), "set_goods_choice_seats") else [])
         if self.choice_seats:
             self._ms().set_goods_choice_seats(self.choice_seats)
+        # Bots may not take income twice in a row, as in all their training (the server
+        # turns block_consecutive_income off so humans are not bound by it). Invisible to
+        # the players; needs an engine with set_income_block_seats (2026-12-22).
+        self.income_block_seats = sorted(self._bots) if hasattr(self._ms(), "set_income_block_seats") else []
+        if self.income_block_seats:
+            self._ms().set_income_block_seats(self.income_block_seats)
         self.history = []          # [{"n", "seat", "action", "name", "label", "t"}]
         # A human's turn: a copy of the game from its start (for Restart Turn), and, once
         # their moves have passed play on, the seat waiting to press Complete Turn. Until

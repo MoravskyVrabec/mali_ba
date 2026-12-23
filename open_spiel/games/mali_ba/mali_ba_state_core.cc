@@ -193,8 +193,10 @@ namespace open_spiel
               current_mancala_path_(other.current_mancala_path_),
               current_mancala_hex_(other.current_mancala_hex_),
               last_action_hex_(other.last_action_hex_),
+              last_was_income_(other.last_was_income_),   // copied since 2026-12-22 (clones forgot it)
               pending_route_declaration_(other.pending_route_declaration_),
               goods_choice_seats_(other.goods_choice_seats_),
+              income_block_seats_(other.income_block_seats_),
               pending_upgrade_hex_(other.pending_upgrade_hex_),
               upgrade_common_paid_(other.upgrade_common_paid_),
               pending_income_(other.pending_income_),
@@ -321,9 +323,11 @@ namespace open_spiel
                     
                     // 1. Income Action
                     // Taking income twice in a row is blocked only when the ini asks for
-                    // it (block_consecutive_income): a training aid, not a game rule.
-                    bool income_blocked = GetGame()->GetRules().block_consecutive_income &&
-                                          last_was_income_[current_player_id_];
+                    // it (block_consecutive_income), or for this seat (SetIncomeBlockSeats:
+                    // bots in human play): a training aid, not a game rule.
+                    bool income_blocked = last_was_income_[current_player_id_] &&
+                                          (GetGame()->GetRules().block_consecutive_income ||
+                                           IncomeBlockedFor(current_player_id_));
                     if (CanTakeIncome() && !income_blocked) {
                         result.actions.push_back(kIncomeAction);
                         result.counts.income_moves++;
@@ -911,6 +915,28 @@ namespace open_spiel
                 if (goods_choice_seats_[s]) seats.push_back(s);
             }
             return seats;
+        }
+
+        // Income blocks (SetIncomeBlockSeats): bots in human play; training never sets it.
+        void Mali_BaState::SetIncomeBlockSeats(const std::vector<int>& seats) {
+            income_block_seats_.assign(NumPlayers(), false);
+            for (int s : seats) {
+                if (s >= 0 && s < NumPlayers()) income_block_seats_[s] = true;
+            }
+            ClearCaches();
+        }
+
+        std::vector<int> Mali_BaState::GetIncomeBlockSeats() const {
+            std::vector<int> seats;
+            for (int s = 0; s < static_cast<int>(income_block_seats_.size()); ++s) {
+                if (income_block_seats_[s]) seats.push_back(s);
+            }
+            return seats;
+        }
+
+        bool Mali_BaState::IncomeBlockedFor(Player player) const {
+            return player >= 0 && player < static_cast<Player>(income_block_seats_.size()) &&
+                   income_block_seats_[player];
         }
 
         bool Mali_BaState::ChoosesOwnGoods(Player player) const {
