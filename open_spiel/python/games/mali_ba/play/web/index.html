@@ -269,8 +269,8 @@ function seatRow(i, def) {
   const row = document.createElement("div");
   row.className = "seatrow";
   row.innerHTML = `<span class="muted">Seat ${i + 1}</span>
-    <select class="stype"><option value="human">Human</option><option value="network">Network</option>
-      <option value="heuristic">Heuristic</option></select>
+    <select class="stype"><option value="human">Human</option><option value="network">AI bot</option>
+      <option value="heuristic">Program bot</option></select>
     <select class="smodel">${MODELS.map(m => `<option>${esc(m.id)}</option>`).join("")}</select>
     <input class="ssims" type="number" min="1" max="${INFO.max_sims}" value="${INFO.default_sims}" title="simulations per move">`;
   const type = row.querySelector(".stype");
@@ -815,7 +815,9 @@ function renderSide() {
     const score = (v.result.score || "").split("\n").filter(l => l.trim() && !l.includes("===="))
       .map(l => l.replace(/^Player (\d+) \([^)]*\)/, (m, n) => v.seats[n - 1] ? seatName(n - 1, v.seats[n - 1].name) : m))
       .join("\n");
-    res.innerHTML = `<strong>${head}</strong> <button style="float:right" onclick="G.showResult=false;render()">Hide</button><pre>${esc(score)}</pre>`;
+    res.innerHTML = `<strong>${head}</strong> <span style="float:right; display:flex; gap:6px">
+      <button onclick="newGame()" title="Back to the lobby to start a new game (W)">New game (W)</button>
+      <button onclick="G.showResult=false;render()">Hide</button></span><pre>${esc(score)}</pre>`;
     res.classList.remove("hidden", "mini");
   } else if (v.result) {           // hidden: a small box that brings the summary back
     res.innerHTML = `<button onclick="G.showResult=true;render()">Open summary &gt;&gt;</button>`;
@@ -971,11 +973,14 @@ document.addEventListener("keydown", e => {
 // Board view keys (anyone, any time): the toolbar buttons. T (Top) is board3d.js's own.
 const VIEW_KEYS = {G: "regionsbtn", U: "routesbtn", Y: "namesbtn", F: "zfit",
                    "+": "zin", "=": "zin", "-": "zout", "_": "zout"};
+// New game (W, while the game summary is open): back to the lobby to set up the next one.
+function newGame() { location.hash = ""; }
 function shortcutKey(e) {
   if (!G || !G.view || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
   const a = document.activeElement;
   if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
   const k = e.key.toUpperCase(), btn = VIEW_KEYS[k] && $(VIEW_KEYS[k]);
+  if (k === "W" && G.view.result && G.showResult) { e.preventDefault(); newGame(); return; }   // not 3D's W
   if (btn && !btn.classList.contains("hidden") && (!e.repeat || btn.id === "zin" || btn.id === "zout")) {
     e.preventDefault(); btn.click(); return;              // holding + or - keeps zooming
   }

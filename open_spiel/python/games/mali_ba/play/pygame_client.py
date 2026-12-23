@@ -29,7 +29,8 @@ board) toggle trade routes and bring city names in front of the pieces; Show Reg
 shades and outlines each hex in its region's colour (both remembered in
 ~/.config/mali_ba/pygame_client.json). Click a player's row in the sidebar for their goods
 drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, + and - zoom, arrow keys move it (as does right-drag), U toggles trade routes, G regions, Y city names,
-H (or the box's Hide button) shrinks the final score to an "Open summary >>" button,
+H (or the box's Hide button) shrinks the final score to an "Open summary >>" button;
+in a game started with --new, its New game (W) button starts another with the same seats.
 Esc closes a menu or quits. Recent moves scroll back through the whole game (mouse
 wheel over them, or drag their scrollbar); a new move jumps back to the newest. "End game..." (bottom right of the
 sidebar) stops the game for everyone after asking.
@@ -163,6 +164,13 @@ class Connection(threading.Thread):
         if self.ws is not None:
             self.ws.send(json.dumps(msg))
 
+    def close(self):
+        try:
+            if self.ws is not None:
+                self.ws.close()
+        except Exception:
+            pass
+
 
 def parse_seat(tok):
     tok = tok.strip()
@@ -182,11 +190,15 @@ def parse_seat(tok):
 
 class Client:
 
-    def __init__(self, server, game_id, tokens, board_cfg, title):
+    def __init__(self, server, game_id, tokens, board_cfg, title, can_new=False):
         self.server, self.game_id = server, game_id
+        # can_new: the summary offers New game (W): run() then returns "new" and main()
+        # starts a game with the same seats (only for games this client created).
+        self.can_new, self.want_new = can_new, False
         pygame.init()
         pygame.display.set_caption(title)
-        self.screen = pygame.display.set_mode((1280, 820), pygame.RESIZABLE)
+        old = pygame.display.get_surface()             # a new game keeps the window's size
+        self.screen = pygame.display.set_mode(old.get_size() if old else (1280, 820), pygame.RESIZABLE)
         self.clock = pygame.time.Clock()
         self.font = pygame.font.Font(None, 22)
         self.small = pygame.font.Font(None, 18)
@@ -248,6 +260,7 @@ class Client:
         self.confirm_end = False     # the "end the game?" box is open
         self.end_rect = None
         self.result_btn = None       # the score box's Hide / Open summary >> button
+        self.new_btn = None          # the score box's New game (W) button
         # Recent moves scroll back through the whole game: hist_off = rows back from the
         # newest (0 = newest showing; any new move resets it); the scrollbar can be dragged.
         self.hist_off, self.hist_sig = 0, None
@@ -495,6 +508,9 @@ class Client:
                 return
         if self.end_rect and self.end_rect.collidepoint(pos):
             self.confirm_end = True
+            return
+        if self.new_btn and self.new_btn.collidepoint(pos):
+            self.want_new = True                         # New game: run() returns "new"
             return
         if self.result_btn and self.result_btn.collidepoint(pos):
             self.show_result = not self.show_result      # Hide, or Open summary >>
@@ -1133,7 +1149,12 @@ class Client:
         self.screen.blit(s, box.topleft)
         pygame.draw.rect(self.screen, BLACK, box, 2)
         self.result_btn = self.small_button("Hide", box.right - 10, box.y + 8, align_right=True)
-        y = self.text(head, box.x + 12, box.y + 10, self.big, max_w=box.width - 24 - self.result_btn.width)
+        right = self.result_btn.x
+        self.new_btn = None
+        if self.can_new:
+            self.new_btn = self.small_button("New game (W)", right - 6, box.y + 8, align_right=True)
+            right = self.new_btn.x
+        y = self.text(head, box.x + 12, box.y + 10, self.big, max_w=right - box.x - 18)
         for l in lines:
             y = self.text(l, box.x + 12, y, self.small, max_w=box.width - 24)
 
@@ -1153,6 +1174,7 @@ class Client:
         self.screen.blit(s, box.topleft)
         pygame.draw.rect(self.screen, BLACK, box, 2)
         self.result_btn = self.small_button(label, box.x + 6, box.y + 6)
+        self.new_btn = None
 
     def small_button(self, label, x, y, align_right=False):
         """A button like the toolbar's; returns its rect (x is its right edge if align_right)."""
@@ -1180,7 +1202,11 @@ class Client:
                     continue
                 if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                     pygame.quit()
-                    return
+                    return None
+                if (e.type == pygame.KEYDOWN and e.key == pygame.K_w and self.can_new
+                        and self.view and self.view.get("result") and self.show_result):
+                    self.want_new = True                 # New game (W), summary open
+                    continue
                 if e.type == pygame.VIDEORESIZE:
                     self.screen = pygame.display.set_mode(e.size, pygame.RESIZABLE)
                     self.fit()
@@ -1231,6 +1257,10 @@ class Client:
                     f = 1.1 if e.y > 0 else 1 / 1.1
                     self.zoom *= f
                     self.offset = [self.offset[0] * f, self.offset[1] * f]
+            if self.want_new:
+                for conn in self.conns.values():
+                    conn.close()
+                return "new"
             self.pump()
             self.refresh_view()
             self.draw()
@@ -1259,8 +1289,8 @@ def main():
     if info["protocol"] != 2:
         sys.exit(f"server speaks protocol {info['protocol']}; this client speaks 2")
     board_cfg = srv.call("GET", "/api/board")
-    tokens = {}
-    if args.new:
+    def new_game(seed):
+        """Create a game from --new's seats and take its human seat(s)."""
         seats = [parse_seat(t) for t in args.new.split(",")]
         if args.name:
             for s in seats:
@@ -1268,17 +1298,22 @@ def main():
                     s["name"] = args.name
                     break
         print("creating the game (loading networks can take a few seconds)...")
-        game = srv.call("POST", "/api/games", {"seats": seats, "seed": args.seed,
+        game = srv.call("POST", "/api/games", {"seats": seats, "seed": seed,
                                                "bot_delay": args.bot_delay})
-        gid = game["game_id"]
+        gid, toks = game["game_id"], {}
         humans = [i for i, s in enumerate(seats) if s["type"] == "human"]
         take = humans if args.hotseat else ([args.seat] if args.seat is not None else humans[:1])
         for seat in take:
-            tokens[seat] = srv.call("POST", f"/api/games/{gid}/join",
-                                    {"seat": seat, "name": seats[seat].get("name")})["token"]
+            toks[seat] = srv.call("POST", f"/api/games/{gid}/join",
+                                  {"seat": seat, "name": seats[seat].get("name")})["token"]
         others = [s for s in humans if s not in take]
         print(f"game {gid}" + (f"; open seats {others}: others join with "
                                f"--join {gid} --server {args.server}" if others else ""))
+        return gid, toks
+
+    tokens = {}
+    if args.new:
+        gid, tokens = new_game(args.seed)
     elif args.join:
         gid = args.join
         j = srv.call("POST", f"/api/games/{gid}/join", {"seat": args.seat, "name": args.name})
@@ -1286,8 +1321,11 @@ def main():
         print(f"joined game {gid} as seat {j['seat']}")
     else:
         gid = args.watch
-    title = f"Mali-Ba — {'watching' if not tokens else 'seat ' + ','.join(map(str, tokens))} — {gid}"
-    Client(srv, gid, tokens, board_cfg, title).run()
+    while True:
+        title = f"Mali-Ba — {'watching' if not tokens else 'seat ' + ','.join(map(str, tokens))} — {gid}"
+        if Client(srv, gid, tokens, board_cfg, title, can_new=bool(args.new)).run() != "new":
+            break
+        gid, tokens = new_game(None)        # New game: same seats, a fresh random seed
 
 
 if __name__ == "__main__":
