@@ -1,0 +1,309 @@
+<title>Mali-Ba Play Handoff</title>
+<meta name="description" content="20 October to 22 December 2026: D042 and probe v4, goods choices for human players, the 3D web client, many client features, and board and rules fixes that start a new training series.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --ink: #1c2130;
+  --muted: #586073;
+  --rule: #dad8cf;
+  --accent: #2c3c8c;
+  --accent-soft: #e5e8f5;
+  --ochre: #9a5a0e;
+  --ochre-soft: #f6ead8;
+  --good: #2a7349;
+  --good-soft: #e1f0e6;
+  --bad: #a23626;
+  --code-bg: #eeede6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131a;
+    --surface: #191c26;
+    --ink: #e5e6eb;
+    --muted: #9aa0b1;
+    --rule: #2c3041;
+    --accent: #a5b4ff;
+    --accent-soft: #222949;
+    --ochre: #e3a54e;
+    --ochre-soft: #33281a;
+    --good: #72c695;
+    --good-soft: #1b3326;
+    --bad: #e7846f;
+    --code-bg: #20232f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131a;
+  --surface: #191c26;
+  --ink: #e5e6eb;
+  --muted: #9aa0b1;
+  --rule: #2c3041;
+  --accent: #a5b4ff;
+  --accent-soft: #222949;
+  --ochre: #e3a54e;
+  --ochre-soft: #33281a;
+  --good: #72c695;
+  --good-soft: #1b3326;
+  --bad: #e7846f;
+  --code-bg: #20232f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-inline: 16px;
+}
+main { max-width: 880px; margin: 0 auto; padding-block: 40px 80px; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; font-weight: 600; }
+h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.4rem; margin: 56px 0 14px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.08rem; margin: 30px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+code, .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; margin: 0 0 16px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.eyebrow { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.status {
+  background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--good);
+  border-radius: 6px; padding: 16px 18px; margin: 24px 0;
+}
+.status h3 { margin: 0 0 8px; }
+.status p:last-child, .status ul:last-child { margin-bottom: 0; }
+.note {
+  background: var(--ochre-soft); border-left: 4px solid var(--ochre); border-radius: 6px;
+  padding: 12px 16px; margin: 18px 0;
+}
+.note p:last-child { margin-bottom: 0; }
+nav.toc { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; }
+nav.toc ol { margin: 0; columns: 2; column-gap: 32px; }
+nav.toc li { margin-bottom: 4px; break-inside: avoid; }
+.table-wrap { overflow-x: auto; margin: 0 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; background: var(--surface); }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.03em; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hl td { background: var(--accent-soft); }
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--rule); }
+.timeline > li { position: relative; padding: 0 0 22px 22px; max-width: none; }
+.timeline > li::before {
+  content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--accent);
+}
+.timeline .when { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); }
+.timeline h3 { margin: 2px 0 6px; }
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.bad { background: var(--ochre-soft); color: var(--ochre); }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding: 14px 16px 6px 54px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; max-width: none; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: var(--surface); font-weight: 600; font-size: 0.85rem; display: grid; place-items: center;
+}
+.steps h3 { margin: 0 0 6px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 0.92rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 560px) {
+  nav.toc ol { columns: 1; }
+  h1 { font-size: 1.6rem; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 6px; }
+}
+</style>
+
+<main>
+  <div class="eyebrow">Mali-Ba · handoff · 22 December 2026</div>
+  <h1>The 3D table, a rebalanced board, and engine rule fixes</h1>
+  <p class="sub">Everything since <a href="HANDOFF-20261016.html">the 16 October handoff</a> (last updated 19 October evening): the end of D042, goods choices for human players, two days of game-client work (21–22 December), and board and rules changes that make the next training run a new series. Written so either of us can pick this up cold. The source of truth is the <code>mali_ba</code> repo (branch <code>main</code>); <code>open_spiel</code> only holds symlinks. Latest commit <code>eb5afb5</code>; the engine is built with every change below.</p>
+
+  <div class="status">
+    <h3>Where things stand, 22 December</h3>
+    <ul>
+      <li><strong>No training since D042</strong> (finished about 20 October; tied D041). D039 → D041 → D042 is still the line; D042 is the newest model.</li>
+      <li><strong>The board and rules changed</strong> (section 3): coast, regions, the trading-center limit, and the income block. Models so far were trained on the old board, so <strong>the next run starts a new training series</strong>. The user has agreed to retrain once the rules settle.</li>
+      <li><strong>The game clients grew a lot</strong> (section 4): a 3D table in the web client, shortcut keys, route lanes, scrolling move history, a collapsible summary with New game, and more. Web and pygame stay in step except for the 3D view itself (web only, by the user's choice).</li>
+      <li><strong>Watching:</strong> whether blocking consecutive income for bots stops the "take income forever" loops the user saw (section 3.4).</li>
+    </ul>
+  </div>
+
+  <nav class="toc" aria-label="Contents">
+    <ol>
+      <li><a href="#oct">19–20 October: D042, goods, replays</a></li>
+      <li><a href="#build">Builds and checks</a></li>
+      <li><a href="#rules">Board and rules changes</a></li>
+      <li><a href="#clients">Game clients</a></li>
+      <li><a href="#tools">New tools</a></li>
+      <li><a href="#gotchas">Things to know</a></li>
+      <li><a href="#next">Next steps</a></li>
+      <li><a href="#commits">Commits</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="oct">1. 19–20 October: D042, goods, replays</h2>
+  <h3>D042 result</h3>
+  <p>D042 tied D041. Playing as A it won 169/498 = <strong>0.339</strong> (95% CI 0.299–0.382; 0.333 = equal strength). The match recorded <strong>probe v4</strong> at <code>/media/robp/UD/Projects/open_spiel/value_probe_set_v4.npz</code> (10,832 positions, 501 games). D042 on probe v4: top-pick 55.5%, early 41.7% / mid 48.3% / late 70.7%, calibration −0.044, balanced 55.5%. Not comparable with probe v3's ~76%: the set is different.</p>
+  <p>Not done yet: D041 and D036 on probe v4, and the D043 plan (search value mixed into the value target, λ = 0.5). Both are in TODO.md and still apply, but the rules changes below come first.</p>
+
+  <h3>Goods for human players (both clients)</h3>
+  <ul>
+    <li><strong>Goods display:</strong> the server sends <code>view["players"]</code> (<code>play/goods.py</code>): each seat's goods with city and region, the sets they make and their points (checked against the engine's scoring by <code>play/test_goods.py</code>), and rare-good regions and routes against the end condition. Each player's sidebar row shows set points, goods and kinds, posts left, one pip per region and routes; clicking a row opens a goods drawer.</li>
+    <li><strong>Goods choices:</strong> engine <code>SetGoodsChoiceSeats</code>. Human seats choose how to pay for an upgrade (one rare good, or common goods one at a time) and which goods to take from an income source with several options. Each option shows its set-point effect. Bots search a copy with the choices off, so they never explore a human's payment step. Checked by <code>python -m mali_ba.play.test_goods_choices</code>.</li>
+  </ul>
+  <h3>replay_games.py</h3>
+  <p>Rebuilds self-play games from a training log and measures the board (meeples left and removed, empty hexes, options per turn). Documented in <code>DIAGNOSTIC_TOOLS.md</code>. It stops with a clear message on a game it cannot replay (<code>--keep_going</code> for the old behaviour).</p>
+
+  <h2 id="build">2. Builds and checks</h2>
+  <p>The user builds the C++ engine; Claude never compiles. The engine was rebuilt after each engine change here. The centers check passed on the final build (output below); the income check is the one to run next, and the user reports the income block working in play so far:</p>
+<pre><code># from /media/robp/UD/Projects/open_spiel, mali_ba conda env
+PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.check_center_limit --games 30
+#   OK: no non-city hex ever had more than 2 centers; posts placed on full hexes: 3
+PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.check_income_block --games 20
+#   should end: OK: blocked seats were never offered income twice in a row</code></pre>
+  <p>Earlier checks from the October build list (<code>test_goods_choices</code>, <code>test_goods</code>, <code>regions_source: "engine"</code>) still apply; the region sizes are now the new ones (section 3.2).</p>
+
+  <h2 id="rules">3. Board and rules changes (start a new training series)</h2>
+  <div class="note"><p>Every change in this section changes what is legal or how the game ends. A network trained before 22 December saw the old board and rules. Measure new models against each other within the new series, not against D042 on equal terms.</p></div>
+
+  <h3>3.1 Coast: 13 → 9 hexes</h3>
+  <p>The user removed the three hexes north of Dinguiraye and Dinguiraye's own hex from <code>coastal_hexes</code> in <code>mali_ba.ini</code> (the old values are kept in a comment line). The coast is now <code>-3,5,-2 -2,5,-3 -1,5,-4 0,4,-4 1,4,-5 2,3,-5 3,2,-5 4,2,-6 5,2,-7</code>. Affects "Timbuktu to coast".</p>
+
+  <h3>3.2 Regions rebalanced</h3>
+  <p>The old regions ran from 9 to 19 hexes (the user's original lists were uneven by mistake). Claude proposed a balanced layout with a small search; the user redrew it by hand over a picture, and the result is in <code>custom_hexes1..6</code>. Cities did not move: the user wants them geographically correct, and accepts the uneven city counts for now.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Region</th><th class="n">Hexes (was)</th><th>Cities</th></tr></thead>
+    <tbody>
+      <tr><td>Desert West</td><td class="n">14 (9)</td><td>Oudane, Linguère</td></tr>
+      <tr><td>Desert Center</td><td class="n">14 (9)</td><td>Timbuktu, Agadez</td></tr>
+      <tr><td>Sahel West</td><td class="n">14 (18)</td><td>Ségou, Sikasso</td></tr>
+      <tr><td>Sahel Center</td><td class="n">13 (12)</td><td>Bandiagara, Dosso, Katsina</td></tr>
+      <tr><td>Coastal West</td><td class="n">13 (15)</td><td>Dinguiraye, Tabou</td></tr>
+      <tr><td>Coastal Center</td><td class="n">14 (19)</td><td>Ouagadougou, Oyo, Hemang, Warri</td></tr>
+    </tbody>
+  </table></div>
+  <p>Coastal Center has 4 cities and four regions have 2. That matters for "rare good from 5 regions"; revisit if play shows an imbalance.</p>
+
+  <h3>3.3 The trading-center limit (engine bug fixed)</h3>
+  <p>Rules 0.8: any number of players may have trading posts in a hex; a non-city hex holds at most n−1 trading centers; cities are exempt. The engine checked the limit when <em>placing a post</em> (blocking posts on a hex with n−1 centers) and never on <em>upgrade</em> (so a hex could reach n centers; random play found 3 centers on a hex in a 3-player game). Now <code>CanUpgradePostAt</code> gates both upgrade-move generators and posts are unrestricted. Verified by <code>check_center_limit.py</code>.</p>
+
+  <h3>3.4 Income: bots blocked per seat; a copy bug fixed</h3>
+  <ul>
+    <li><strong>What the user saw:</strong> AI bots in server games taking income over and over.</li>
+    <li><strong>Why:</strong> training always used <code>block_consecutive_income = true</code> (no income on two turns in a row: a training aid, not a game rule). The server turns it off so humans are not bound by it, which freed the bots too.</li>
+    <li><strong>Fix:</strong> engine <code>SetIncomeBlockSeats</code> (Python <code>set_income_block_seats</code>), a per-seat version copied with the state. The server's session blocks every bot seat. It is invisible to the players and not a game rule; humans are unaffected.</li>
+    <li><strong>A bug found on the way:</strong> the state's copy constructor did not copy <code>last_was_income_</code>, so every copy, and so every MCTS search, forgot who had just taken income. The block probably leaked inside search in all training so far. Fixed (and widened from 3 to 5 seats). The next series is the first with the block really enforced in search.</li>
+    <li><strong>Open question:</strong> whether the block alone breaks the loops. The user is watching bots-only games.</li>
+  </ul>
+
+  <h3>3.5 End-game reason text (engine)</h3>
+  <p>The engine's reasons said "victory condition"; they are end-game conditions (scoring decides the winner). Now: <em>Rare good from 5 regions end-game condition</em> (the number from <code>end_game_cond_rare_good_num_regions</code>), <em>Trade route Timbuktu - coast end-game condition</em>, <em>No legal moves end-game condition</em>, <em>Rare goods end-game condition</em>, <em>Trade route end-game condition</em>; <em>Max game length reached</em> is unchanged. <code>run_heuristic_experiment.sh</code> counts both old and new wording; <code>analyze_log.py</code> only matches "Timbuktu" and the unchanged text.</p>
+
+  <h2 id="clients">4. Game clients (21–22 December)</h2>
+  <p>Server and clients live in <code>open_spiel/python/games/mali_ba/play/</code>; protocol in <code>docs/design/GAME_SERVER_PROTOCOL.md</code> (updated for everything below). The rule: game features go into the web and pygame clients both, tested headlessly; the 3D view and its look are web only.</p>
+
+  <h3>4.1 The 3D table (web)</h3>
+  <ul>
+    <li><strong>Files:</strong> <code>web/board3d.js</code> (camera, layout, picking, cursor pieces) and <code>web/theme3d.js</code> (every colour, material and piece shape; edit it, or replace a <code>make*</code> function with a loaded model, to restyle). three.js r160 vendored in <code>web/vendor/</code>.</li>
+    <li><strong>Camera</strong> (modelled on Tabletop Simulator): left- or middle-drag move the board (a click without a drag still clicks), right-drag orbit and tilt, wheel zooms to the cursor, WASD or arrows move, Q/E turn, T top-down and back; touch: one finger moves, two zoom and turn. It starts 10° from overhead.</li>
+    <li><strong>Look:</strong> stylized, earthy West African palette (Red, Blue, Gold, Green, Purple), the original map kept under the hexes, meeples lying flat, round huts for posts, square buildings for centers.</li>
+    <li><strong>Map alignment:</strong> the hex grid was shifted against the map at the user's request (<code>MAP_RECT</code> in <code>session.py</code>; affects every client).</li>
+    <li><strong>Carried pieces:</strong> during a mancala the meeples in hand follow the pointer; "place a trading post?" shows a post with a 3D question mark.</li>
+    <li>A 2D/3D button switches views (remembered per browser; 3D by default).</li>
+  </ul>
+
+  <h3>4.2 Controls and keys (both clients)</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Key</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>C / Enter</td><td>Complete Turn</td></tr>
+      <tr><td>R</td><td>Restart Turn</td></tr>
+      <tr><td>S, P, D</td><td>Start mancala, Place a trading post, Don't place a post (sent by the server as the move's <code>key</code>)</td></tr>
+      <tr><td>Esc</td><td>Cancel a menu</td></tr>
+      <tr><td>U, G, Y</td><td>Show Routes (on by default), Show Regions, Highlight City Names</td></tr>
+      <tr><td>F</td><td>Fit &amp; Center: back to the starting view</td></tr>
+      <tr><td>+ / −</td><td>Zoom</td></tr>
+      <tr><td>Arrows</td><td>Move the board (2D web, pygame; 3D also WASD)</td></tr>
+      <tr><td>T</td><td>Top-down view (3D only)</td></tr>
+      <tr><td>W</td><td>New game, while the game summary is open</td></tr>
+      <tr><td>H</td><td>Hide or open the summary (pygame)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>4.3 Other client changes (both clients unless marked)</h3>
+  <ul>
+    <li><strong>Post question menu:</strong> "place a trading post?" opens the hex menu by itself, with the same choices as the sidebar; clicking the hex reopens it.</li>
+    <li><strong>Show Regions:</strong> every hex gets a light fill and a full border in its region's colour; in 3D the borders sit above highlights so their colour never changes.</li>
+    <li><strong>Route lanes:</strong> each player's routes run slightly to one side by seat, so routes sharing hexes show both colours.</li>
+    <li><strong>Player names</strong> start with their colour ("Gold D042 (300 sims)"), using each client's own colour names. The summary's "Player N (Colour)" lines are renamed the same way.</li>
+    <li><strong>Summary box:</strong> hides only with its Hide button, shrinking to "Open summary &gt;&gt;"; New game (W): the web goes to the lobby; pygame starts a game with the same <code>--new</code> seats (not offered for <code>--join</code>/<code>--watch</code>).</li>
+    <li><strong>Recent moves</strong> scroll back through the whole game (the server now sends the full history); a new move jumps back to the newest.</li>
+    <li><strong>Phase</strong> reads "game over" at the end.</li>
+    <li><strong>End game for spectators</strong> of a game with only bots (the server checks; seated humans can still end any game). The result has <code>ended_early</code>, and <code>ended_by: null</code> for a spectator.</li>
+    <li><strong>Web lobby:</strong> seat types read Human / AI bot / Program bot (labels only).</li>
+    <li><strong>Web caching:</strong> the server sends <code>no-cache</code> for the page and scripts, and the page reloads itself when the client files change (<code>client_version</code> in <code>/api/info</code>). A browser reload is enough after client edits.</li>
+    <li>Fixed: 3D city names drawing over the summary; pygame's summary overlapping its toolbar.</li>
+  </ul>
+
+  <h2 id="tools">5. New tools</h2>
+  <dl class="kv">
+    <dt><code>check_center_limit.py</code></dt><dd>Random games; checks the n−1 centers rule and that posts can go on full hexes.</dd>
+    <dt><code>check_income_block.py</code></dt><dd>Random games with the rule off and some seats blocked; checks blocked seats never get income twice, in the game and in copies.</dd>
+    <dt><code>replay_games.py</code></dt><dd>Replays self-play games from training logs (section 1).</dd>
+  </dl>
+  <p><strong>Headless client testing</strong>, as Claude did throughout: run a test server on port 8799 (<code>--record_dir ''</code>), drive the web client in snap Chromium over the DevTools protocol (<code>--headless=new --use-angle=swiftshader --enable-unsafe-swiftshader</code>, real mouse and key events through <code>Input.dispatch*</code>), and drive pygame's <code>Client</code> with <code>SDL_VIDEODRIVER=dummy</code>.</p>
+
+  <h2 id="gotchas">6. Things to know</h2>
+  <ul>
+    <li><strong>Running the server:</strong> from <code>/media/robp/UD/Projects/open_spiel</code> in the <code>mali_ba</code> conda env (the <code>open_spiel</code> env lacks fastapi):<br><code>PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.play.server --host 0.0.0.0</code><br>Running from the mali_ba directory fails with "No module named 'mali_ba'".</li>
+    <li><strong>Which ini:</strong> the server reads <code>mali_ba.ini</code> next to the code and writes a copy with the play overrides (<code>block_consecutive_income = false</code>) to <code>play/games_played/play_mali_ba.ini</code>, which the engine loads.</li>
+    <li><strong>Restart vs reload:</strong> server, session, ini or engine changes need a server restart (ends games in progress); client changes need only a page reload.</li>
+    <li><strong>Colours differ by client:</strong> the engine and pygame use Red, Green, Blue, Violet, Pink; the web uses Red, Blue, Gold, Green, Purple. Each client names players by the colours it draws. Unifying the palettes is an open choice for the user.</li>
+    <li><code>pkill -f "port 8799"</code> exits 144 in Claude's shell (it matches the shell itself); run it on its own and check with <code>pgrep</code>.</li>
+  </ul>
+
+  <h2 id="next">7. Next steps</h2>
+  <ol class="steps">
+    <li><h3>Watch the bots' income behaviour</h3><p>Bots-only games on the new build: do the income loops stop? If not, the next ideas are a cap (no more than k incomes in a window) or a look at what the value head thinks income is worth.</p></li>
+    <li><h3>Settle the rules, then start the new series</h3><p>The open rules decisions are in TODO.md and the Claude Doc "Mali-ba: trade routes and board pressure": points vs racing, a cap on routes, a meeple clock, single or several trade networks. Then train from scratch or fine-tune from D042 under the new board (coast, regions, center limit, income block now enforced in search). New probe sets will be needed; old ones are from the old board.</p></li>
+    <li><h3>Still open from October</h3><p>D041/D036 on probe v4; D043 (search value in the value target) as a candidate setting for the new series.</p></li>
+    <li><h3>Smaller items</h3><ul><li>Region city counts (Coastal Center 4) if play shows an imbalance.</li><li>Bot names: "heuristic" could read "Program bot" (a small server change).</li><li>Unify player colours across engine, pygame and web.</li><li>3D phase 2/3 ideas in TODO.md: per-seat saved views, a magnifier, testing on a real tablet and GPU.</li></ul></li>
+  </ol>
+
+  <h2 id="commits">8. Commits (mali_ba, main)</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Commit</th><th>Date</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td><code>eb5afb5</code></td><td>12-22</td><td>Bots may not take income twice in a row in human play; clones keep last_was_income_</td></tr>
+      <tr><td><code>94361bf</code></td><td>12-22</td><td>Engine: (n−1) trading-centers limit applies to upgrades, not to posts</td></tr>
+      <tr><td><code>ac3f9e7</code></td><td>12-22</td><td>New game (W) in the summary; lobby says AI bot / Program bot</td></tr>
+      <tr><td><code>7cf2b12</code>, <code>f1f16ef</code></td><td>12-22</td><td>End-game reason text</td></tr>
+      <tr><td><code>4021121</code></td><td>12-22</td><td>Drag to move, Fit &amp; Center, game-over phase, spectator end for bot games</td></tr>
+      <tr><td><code>3325803</code></td><td>12-22</td><td>Route lanes; Show Routes on by default</td></tr>
+      <tr><td><code>707ac65</code></td><td>12-22</td><td>Colour before names, collapsible summary, scrollable history</td></tr>
+      <tr><td><code>9d250a8</code></td><td>12-22</td><td>Regions rebalanced, coast trimmed; clearer Show Regions</td></tr>
+      <tr><td><code>2037544</code></td><td>12-22</td><td>Shortcut keys, post menu, auto-reload; 3D tweaks</td></tr>
+      <tr><td><code>190d2e1</code>, <code>283426c</code>, <code>b949f33</code></td><td>12-21</td><td>3D table view; commands.txt; .gitignore</td></tr>
+      <tr><td><code>e4f76c9</code> … <code>3bf970b</code></td><td>10-19/20</td><td>D042 next steps; goods choices; goods display; replay_games.py</td></tr>
+    </tbody>
+  </table></div>
+
+  <footer>Prepared 22 December 2026. Continues <a href="HANDOFF-20261016.html">HANDOFF-20261016</a>. TODO.md holds the running to-do list.</footer>
+</main>

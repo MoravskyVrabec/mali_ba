@@ -2,6 +2,11 @@
 
 ## NEXT STEPS (written 2026-10-20, when the user left)
 
+**Update 2026-12-22:** see `docs/handoffs/HANDOFF-20261222.html`. The board and rules
+changed (coast, regions, the n-1 centers limit, a per-seat income block for bots, and a
+copy bug that let the income block leak in search), so the next training run starts a
+new series. Items 1-3 below still apply; item 4 is done (built and checked).
+
 State: D042 finished. Its head-to-head with D041 was a tie: D042, playing as A, won
 169/498 = 0.339 (95% CI 0.299-0.382; 0.333 = equal strength). The match recorded probe
 v4 at `/media/robp/UD/Projects/open_spiel/value_probe_set_v4.npz` (10,832 positions,
