@@ -115,6 +115,53 @@ svg text { pointer-events: none; }
           border-radius: 7px; padding: 4px 9px; pointer-events: none; }
 #boardwrap:not(.view3d) #help3d { display: none; }
 
+/* goods popup: a player's goods as cards (stacks, or the sets they make), and payments */
+#goodsmodal .gmbox { background: var(--panel); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.3);
+                     width: min(980px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+#goodsmodal .gmhead { padding: 14px 18px 8px; border-bottom: 1px solid var(--line); }
+#goodsmodal .gmhead .tabs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+#goodsmodal .gmhead .tabs button { display: inline-flex; gap: 5px; align-items: center; padding: 3px 8px; }
+#goodsmodal .gmhead .tabs button.on { border-color: var(--ink); font-weight: 600; }
+#goodsmodal .gmhead .tabs .dot { width: 10px; height: 10px; margin: 0; }
+#goodsmodal .gmhead .tabs .grow { flex: 1; }
+#goodsmodal .gmhead .tabs button.toggle.on { background: var(--hi); border-color: #6b5b00; }
+#goodsmodal .gmbody { padding: 14px 18px; overflow-y: auto; flex: 1; min-height: 120px; }
+#goodsmodal .gmfoot { padding: 10px 18px 14px; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+#goodsmodal .gmfoot .err { color: var(--bad); flex: 1; font-size: 13.5px; }
+#goodsmodal .gmfoot .note { color: var(--muted); flex: 1; font-size: 13px; }
+#goodsmodal h4 { margin: 4px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.cardgrid { display: flex; flex-wrap: wrap; gap: 18px 16px; margin-bottom: 14px; }
+.gslot { width: 128px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gstack { position: relative; width: 116px; height: 116px; margin: 0 12px 12px 0; }
+.gcard { position: absolute; width: 116px; height: 116px; border-radius: 7px; background: #f6f0e2; border: 1px solid #b9ab92;
+         box-shadow: 0 1px 3px rgba(0,0,0,.25); overflow: hidden; }
+.gcard img { width: 100%; height: 100%; display: block; }
+.gcard .plain { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+                padding: 8px; font-weight: 600; color: #6b5a43; font-size: 13px; }
+.gcard.rare { border-color: #a07a1c; }
+.gcount { position: absolute; right: -10px; bottom: -10px; min-width: 26px; height: 26px; border-radius: 13px; padding: 0 7px;
+          background: var(--ink); color: #fff; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; justify-content: center; z-index: 9; }
+.gslot.chosen .gcard.top { outline: 3px solid var(--sel); outline-offset: 1px; }
+.gname { font-size: 13px; text-align: center; line-height: 1.2; }
+.gname .sub { display: block; color: var(--muted); font-size: 11.5px; }
+.gname .pip { display: inline-block; vertical-align: -1px; margin-right: 3px; }
+.counter { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+.counter button { width: 28px; height: 26px; padding: 0; font-weight: 700; }
+.counter button:disabled { opacity: .35; cursor: default; }
+.counter .n { min-width: 18px; text-align: center; font-weight: 700; }
+.counter .of { color: var(--muted); }
+.setrow { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.setrow:last-child { border-bottom: none; }
+.setrow .setlabel { width: 96px; flex: none; font-size: 13px; padding-top: 4px; }
+.setrow .setlabel strong { display: block; font-size: 15px; }
+.setrow .setcards { display: flex; flex-wrap: wrap; gap: 8px; }
+.setrow .gslot { width: 84px; }
+.setrow .gstack, .setrow .gcard { width: 76px; height: 76px; }
+.setrow .gstack { margin: 0; }
+.setrow .gname { font-size: 11.5px; }
+.setrow .gcard .plain { font-size: 11px; padding: 4px; }
+.gcard .plain { overflow-wrap: anywhere; }
+
 @media (max-width: 860px) {
   #game { grid-template-columns: 1fr; grid-template-rows: 58vh auto; height: auto; min-height: 100vh; }
   #side { border-left: 0; border-top: 1px solid var(--line); }
@@ -195,6 +242,14 @@ svg text { pointer-events: none; }
       <button id="keepbtn" class="primary">Keep playing</button>
       <button id="reallyendbtn" class="danger">End game</button>
     </div>
+  </div>
+</div>
+
+<div id="goodsmodal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Goods">
+  <div class="gmbox">
+    <div class="gmhead" id="gmhead"></div>
+    <div class="gmbody" id="gmbody"></div>
+    <div class="gmfoot" id="gmfoot"></div>
   </div>
 </div>
 
@@ -356,6 +411,7 @@ function closeGame() {
   if (!G) return;
   for (const ws of Object.values(G.conns)) { ws.onclose = null; ws.close(); }
   G = null;
+  $("goodsmodal").classList.add("hidden");
   if (B3) B3.setActive(false);    // stop drawing while in the lobby
 }
 function openGame(gid) {
@@ -395,6 +451,7 @@ function onMessage(seat, m) {
     if (m.last_move || m.event) status("");
   } else if (m.type === "error") {
     status("Rejected: " + m.message);
+    if (G.gm) { G.gm.err = m.message; renderGoods(); }
     return;
   }
   pickView();
@@ -423,10 +480,14 @@ function pickView() {
 const myMoves = () => (G && G.view && G.view.legal_moves) || [];
 const routeMoves = () => myMoves().filter(m => m.hexes);
 const movesAt = k => myMoves().filter(m => m.hex && key(m.hex) === k);
+// Moves listed as buttons: those with no hex, upgrades (also on the board, but a hex with
+// a token offers the mancala start too, so an upgrade there is easy to miss), and every
+// move on the selected hex.
+const LISTED_HEX_KINDS = new Set(["upgrade"]);
 function listedMoves() {
-  const out = myMoves().filter(m => !m.hex && !(m.hexes && G.filter.size &&
+  const out = myMoves().filter(m => (!m.hex || LISTED_HEX_KINDS.has(m.kind)) && !(m.hexes && G.filter.size &&
         ![...G.filter].every(k => m.hexes.some(h => key(h) === k))));
-  return out.concat(G.selHex ? movesAt(G.selHex) : []);
+  return out.concat(G.selHex ? movesAt(G.selHex).filter(m => !out.includes(m)) : []);
 }
 function send(m) {
   const ws = G.conns[G.view.current_seat];
@@ -534,7 +595,7 @@ function board3D() {
         onClickNothing: () => { if (G && G.menuOpen) closeHexMenu(); },
         onHover: k => { if (G && G.cfg) showHover(k); },
         onCameraStart: () => { if (G && G.menuOpen) closeHexMenu(); },
-        keysBlocked: () => !$("confirmend").classList.contains("hidden"),
+        keysBlocked: () => !$("confirmend").classList.contains("hidden") || gmOpen(),
       });
     } catch (e) { console.warn("3D board unavailable:", e); B3 = false; }
   }
@@ -747,6 +808,7 @@ function renderSide() {
       <div><div>${esc(seatName(i, s.name))}${you}</div><div class="small muted">${line2}</div>${line3 ? `<div class="small muted">${line3}</div>` : ""}</div></div>`;
   }).join("");
   renderDrawer();
+  syncGoods();
   $("phase").textContent = "Phase: " + (v.result ? "game over"
     : v.phase.replace(/_/g, " ").toLowerCase() + (v.final_round ? " — final round" : ""));
 
@@ -828,9 +890,11 @@ function renderSide() {
 // A goods choice (seats that choose their own goods): what is being decided.
 function choicePrompt(c, moves) {
   const at = `(${c.hex.join(",")})`;
+  if (c.kind === "post_payment")
+    return `<strong>Pay one common good for the trading post at ${at}.</strong> <span class="small muted">Choose it in the goods window.</span>`;
   if (c.kind === "upgrade_payment")
     return `<strong>Pay for the upgrade at ${at}:</strong> one rare good, or ${c.cost} common goods`
-      + (c.paid ? ` <strong>(${c.paid} of ${c.cost} paid)</strong>` : "") + `. <span class="small muted">Each option shows the set points it would cost.</span>`;
+      + (c.paid ? ` <strong>(${c.paid} of ${c.cost} paid)</strong>` : "") + `. <span class="small muted">Choose them in the goods window.</span>`;
   const src = (moves.find(m => m.source) || {}).source || "center";
   const more = c.left > 1 ? ` <span class="small muted">(${c.left - 1} more income choice${c.left > 2 ? "s" : ""} after this)</span>` : "";
   return `<strong>Income from your ${src} at ${at}:</strong> choose the goods.${more}`;
@@ -846,7 +910,7 @@ function regionPips(list) {
 }
 // "3/5" while short of a requirement, "6 ✓" once it is met.
 function progress(n, need) { return need ? (n >= need ? `${n} &#10003;` : `${n}/${need}`) : `${n}`; }
-// Sets as "8 kinds 60 · 3 kinds 6 ×4 · 1 kind 1 ×29 = 187 pts": equal sets grouped.
+// Sets as "8 kinds (60) · 3 kinds ×4 (24) · 1 kind ×29 (29) = 113 pts": equal sets grouped.
 function setsLine(p) {
   if (!p.sets.length) return "no goods yet";
   const parts = [];
@@ -854,7 +918,11 @@ function setsLine(p) {
     const last = parts[parts.length - 1];
     if (last && last.size === x.size) last.n++; else parts.push({size: x.size, points: x.points, n: 1});
   }
-  return parts.map(x => `${x.size} kind${x.size > 1 ? "s" : ""} ${x.points}${x.n > 1 ? " &times;" + x.n : ""}`).join(" &middot; ")
+  // One set: its points are the total ("5 kinds 19 pts"). Several: each group's subtotal
+  // in parentheses, then the total ("5 kinds (19) · 2 kinds ×2 (6) = 25 pts").
+  if (parts.length === 1 && parts[0].n === 1)
+    return `${parts[0].size} kind${parts[0].size > 1 ? "s" : ""} <strong>${p.set_points} pts</strong>`;
+  return parts.map(x => `${x.size} kind${x.size > 1 ? "s" : ""}${x.n > 1 ? " &times;" + x.n : ""} (${x.points * x.n})`).join(" &middot; ")
     + ` = <strong>${p.set_points} pts</strong>`;
 }
 function toggleDrawer(seat) { G.drawer = G.drawer === seat ? null : seat; render(); }
@@ -864,6 +932,7 @@ function renderDrawer() {
   d.classList.toggle("hidden", !p);
   if (!p) return;
   const tabs = v.seats.map(s => `<button class="${s.seat === G.drawer ? "on" : ""}" onclick="G.drawer=${s.seat};render()"><span class="dot" style="background:${PLAYER_RGB[s.seat]}"></span>${esc(seatName(s.seat, s.name))}</button>`).join("")
+    + `<button onclick="openGoods(${G.drawer})" title="See these goods as cards, and the sets they make (V)">Cards (V)</button>`
     + `<button class="close" onclick="closeDrawer()" title="Close (Esc)">&times;</button>`;
   const sets = setsLine(p);
   const row = g => `<tr><td>${esc(g.name)}${g.kind === "rare" && g.region != null ? ` <span class="pip" style="display:inline-block;border-color:${regionColor(g.region)};background:${regionColor(g.region)}"></span>` : ""}</td>
@@ -875,13 +944,191 @@ function renderDrawer() {
   };
   const rg = p.regions, rt = p.routes;
   const regions = rg.list.length ? `<h3>Rare goods by region &middot; ${progress(rg.have, rg.needed)}${rt.needed ? ` &middot; routes ${progress(rt.active, rt.needed)}` : ""}</h3>
-    ${rg.needed ? `<div class="sub">The game ends when a player with ${rt.needed || "enough"} routes holds rare goods from ${rg.needed} regions.</div>` : ""}
+    ${rg.needed ? `<div class="sub">The end of the game would be triggered if a player${rt.needed ? ` with at least ${rt.needed} route${rt.needed > 1 ? "s" : ""}` : ""} holds rare goods from ${rg.needed} regions.</div>` : ""}
     <div class="regiongrid">${rg.list.map(r => `<div class="${r.have ? "" : "miss"}"><span class="pip" style="display:inline-block;border-color:${regionColor(r.id)};background:${r.have ? regionColor(r.id) : "transparent"}"></span> ${esc(r.name)}${r.have ? `<div class="sub">${esc(r.goods.join(", "))}</div>` : ""}</div>`).join("")}</div>` : "";
   d.innerHTML = `<div class="tabs">${tabs}</div>
     <div><strong>Sets:</strong> ${sets}</div>
     <h3>Goods &middot; ${p.total} (${p.kinds} kinds)</h3>
     ${p.goods.length ? `<table><tr><th>Good</th><th class="num">#</th><th>From</th><th class="num" title="Set points lost if one is spent now">If spent</th></tr>${part("rare", "Rare")}${part("common", "Common")}</table>` : `<div class="sub">None yet.</div>`}
     ${regions}`;
+}
+
+// ---------- goods popup ----------
+// A player's goods as cards: one stack per good (the top card shows its picture, the
+// count beside it), or with Show sets (S) the sets they make, one row per set, as
+// scoring counts them. Two uses:
+//  * "view": anyone's goods (tabs for each player); Return or Esc closes it.
+//  * "pay": opens by itself when this device's player must pay (an upgrade: one rare good
+//    or the common goods still owed; a post on a hex with no meeple: one common good).
+//    A counter under each good picks how many to pay; Accept (Enter) checks the choice
+//    and sends it; Cancel (Esc) takes back the upgrade or post.
+// Set scoring as in play/goods.py (and the engine): points for a set of n kinds.
+const SET_POINTS = [0, 1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110];
+const setScore = n => n <= 0 ? 0 : n > 11 ? 110 + (n - 11) * 20 : SET_POINTS[n];
+function setsOf(counts) {           // {good: n} -> [[goods in set 1], [set 2], ...], largest first
+  let left = Object.entries(counts).filter(([, n]) => n > 0);
+  const out = [];
+  while (left.length) { out.push(left.map(([g]) => g)); left = left.filter(([, n]) => n > 1).map(([g, n]) => [g, n - 1]); }
+  return out;
+}
+const setPoints = counts => setsOf(counts).reduce((s, set) => s + setScore(set.length), 0);
+const PAY_KINDS = ["upgrade_payment", "post_payment"];
+function paymentDue() {             // the payment this device's player must make now, or null
+  const v = G && G.view, c = v && v.choice;
+  return c && PAY_KINDS.includes(c.kind) && myMoves().length ? c : null;
+}
+const gmOpen = () => !!(G && G.gm);
+function openGoods(seat) {
+  if (!G || !G.view || paymentDue()) return;
+  G.gm = {mode: "view", seat, sets: G.gmSets || false, chosen: {}, err: ""};
+  closeHexMenu(); renderGoods();
+}
+function closeGoods() { if (G) G.gm = null; $("goodsmodal").classList.add("hidden"); }
+// Keep the popup in step with the game: open it for a payment, close it when the
+// payment is made or cancelled. Called on every render.
+function syncGoods() {
+  const c = paymentDue();
+  if (c) {
+    const sig = [G.view.current_seat, c.kind, c.hex.join(","), c.paid].join("|");
+    if (!G.gm || G.gm.mode !== "pay" || G.gm.sig !== sig)
+      G.gm = {mode: "pay", seat: G.view.current_seat, sets: G.gmSets || false, chosen: {}, err: "", sig};
+  } else if (G.gm && G.gm.mode === "pay") G.gm = null;
+  if (G.gm) renderGoods(); else $("goodsmodal").classList.add("hidden");
+}
+function cardHTML(good, kind, extra) {
+  const url = G.cfg.card_urls && G.cfg.card_urls[good];
+  return `<div class="gcard ${kind === "rare" ? "rare" : ""} ${extra || ""}">` + (url
+    ? `<img src="${esc(url)}?size=256" alt="${esc(good)}" draggable="false">`
+    : `<div class="plain">${esc(good)}</div>`) + `</div>`;
+}
+function stackHTML(g, n) {          // n cards of good g, stacked (up to 5 drawn), top one last
+  const layers = Math.min(n, 5);
+  let h = `<div class="gstack">`;
+  for (let i = layers - 1; i >= 0; i--) {
+    const off = i * 4;
+    h += cardHTML(g.name, g.kind, i === 0 ? "top" : "").replace('class="gcard', `style="left:${off}px;top:${off}px" class="gcard`);
+  }
+  if (n > 1) h += `<div class="gcount">&times;${n}</div>`;
+  return h + `</div>`;
+}
+function goodLabel(g, sub) {
+  const pip = g.kind === "rare" && g.region != null
+    ? `<span class="pip" style="border-color:${regionColor(g.region)};background:${regionColor(g.region)}"></span>` : "";
+  return `<div class="gname">${pip}${esc(g.name)}${sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
+}
+// The rule for the payment in progress: which goods may be chosen, and is the choice right?
+function payRule(c) {
+  const owed = c.cost - c.paid, rareOk = c.kind === "upgrade_payment" && !c.paid;
+  return {owed, rareOk,
+    text: c.kind === "post_payment" ? "Pay one common good for the trading post (this hex has no meeple)."
+      : `Pay one rare good, or ${owed} common good${owed > 1 ? "s" : ""}` + (c.paid ? ` (${c.paid} of ${c.cost} already paid; rare goods no longer allowed).` : ".")};
+}
+function checkPayment(c, chosen, goods) {
+  const r = payRule(c), kindOf = Object.fromEntries(goods.map(g => [g.name, g.kind]));
+  let nc = 0, nr = 0;
+  for (const [g, n] of Object.entries(chosen)) if (n > 0) (kindOf[g] === "rare" ? nr += n : nc += n);
+  if (!nc && !nr) return "Choose the goods to pay with first.";
+  if (nr && !r.rareOk) return c.kind === "post_payment" ? "A trading post is paid with a common good, not a rare one." : "Common goods are already paid: finish with common goods.";
+  if (nr && nc) return `Pay with one rare good or ${r.owed} common goods, not both.`;
+  if (nr > 1) return "One rare good is enough.";
+  if (!nr && nc !== r.owed) return `Choose ${r.owed} common good${r.owed > 1 ? "s" : ""}: you have chosen ${nc}.`;
+  return "";
+}
+function renderGoods() {
+  const gm = G.gm, v = G.view, modal = $("goodsmodal");
+  const p = (v.players || [])[gm.seat];
+  if (!p) { closeGoods(); return; }
+  modal.classList.remove("hidden");
+  const pay = gm.mode === "pay" ? v.choice : null, rule = pay && payRule(pay);
+  const goods = p.goods;               // rare first, then common, each alphabetical
+  const counts = Object.fromEntries(goods.map(g => [g.name, g.count]));
+  const after = {...counts};
+  for (const [g, n] of Object.entries(gm.chosen)) after[g] = (after[g] || 0) - n;
+  // header
+  const who = esc(seatName(gm.seat, v.seats[gm.seat].name));
+  let head = pay
+    ? `<div><strong>Pay for the ${pay.kind === "post_payment" ? "trading post" : "upgrade"} at (${pay.hex.join(",")})</strong></div>
+       <div class="small">${esc(rule.text)}</div>`
+    : `<div><strong>${who}'s goods</strong> <span class="small muted">&middot; ${p.total} goods, ${p.kinds} kinds &middot; sets ${p.set_points} pts</span></div>`;
+  const tabs = pay ? "" : v.seats.map(s => `<button class="${s.seat === gm.seat ? "on" : ""}" data-seat="${s.seat}"><span class="dot" style="background:${PLAYER_RGB[s.seat]}"></span>${esc(seatName(s.seat, s.name))}</button>`).join("");
+  let line = "";
+  if (pay) {
+    const before = setPoints(counts), now = setPoints(after), d = now - before;
+    const nc = goods.filter(g => g.kind === "common").reduce((s, g) => s + (gm.chosen[g.name] || 0), 0);
+    const nr = goods.filter(g => g.kind === "rare").reduce((s, g) => s + (gm.chosen[g.name] || 0), 0);
+    line = `<span class="small">Chosen: ${nr ? `${nr} rare` : `${nc} of ${rule.owed} common`} &middot; set points ${before} &rarr; <strong>${now}</strong>${d ? ` (&minus;${-d})` : ""}</span>`;
+  }
+  $("gmhead").innerHTML = head + `<div class="tabs">${tabs}${pay ? line : ""}<span class="grow"></span>
+    <button class="toggle ${gm.sets ? "on" : ""}" id="gmsets" title="Arrange the cards by the sets they make, as scoring counts them (S)">Show sets (S)</button></div>`;
+  // body
+  let body = "";
+  if (!goods.length) body = `<div class="muted">No goods yet.</div>`;
+  else if (gm.sets) {
+    const show = pay ? after : counts, sets = setsOf(show), byName = Object.fromEntries(goods.map(g => [g.name, g]));
+    if (pay) body += `<div class="small muted" style="margin-bottom:6px">Your sets after paying the goods chosen.</div>`;
+    body += sets.length ? sets.map((set, i) => `<div class="setrow"><div class="setlabel"><strong>Set ${i + 1}</strong>${set.length} kind${set.length > 1 ? "s" : ""} &middot; ${setScore(set.length)} pts</div>
+        <div class="setcards">${set.map(g => `<div class="gslot">${stackHTML(byName[g], 1)}${goodLabel(byName[g])}</div>`).join("")}</div></div>`).join("")
+      + `<div class="small" style="margin-top:8px">Total: <strong>${setPoints(show)} pts</strong></div>`
+      : `<div class="muted">Nothing left.</div>`;
+  } else {
+    for (const [kind, title] of [["rare", "Rare goods"], ["common", "Common goods"]]) {
+      const gs = goods.filter(g => g.kind === kind);
+      if (!gs.length) continue;
+      body += `<h4>${title}</h4><div class="cardgrid">` + gs.map(g => {
+        const n = gm.chosen[g.name] || 0;
+        let ctl = "";
+        if (pay) {
+          const allowed = kind === "common" || rule.rareOk;
+          ctl = `<div class="counter" title="${allowed ? "How many to pay" : "Not allowed for this payment"}">
+            <button data-good="${esc(g.name)}" data-d="-1" ${n > 0 ? "" : "disabled"} aria-label="one fewer">&minus;</button>
+            <span class="n">${n}</span>
+            <button data-good="${esc(g.name)}" data-d="1" data-max="${g.count}" ${allowed && n < g.count ? "" : "disabled"} aria-label="one more">+</button>
+            <span class="of">/ ${g.count}</span></div>`;
+        }
+        const sub = esc(g.city || "") + (pay && g.spend_cost ? ` &middot; &minus;${g.spend_cost} pts` : "");
+        return `<div class="gslot ${n ? "chosen" : ""}">${stackHTML(g, pay ? g.count - n || 1 : g.count)}${goodLabel(g, sub)}${ctl}</div>`;
+      }).join("") + `</div>`;
+    }
+  }
+  $("gmbody").innerHTML = body;
+  // footer
+  $("gmfoot").innerHTML = pay
+    ? `<span class="err">${esc(gm.err || "")}</span>
+       <button id="gmcancel" title="${pay.can_cancel ? "Take back the " + (pay.kind === "post_payment" ? "post" : "upgrade") : "Restart your turn"} (Esc)">Cancel (Esc)</button>
+       <button id="gmaccept" class="primary" title="Pay with the chosen goods (Enter)">Accept (Enter)</button>`
+    : `<span class="note">Click a player's row in the sidebar, or press V, to see goods.</span>
+       <button id="gmreturn" class="primary" title="Close (Esc)">Return (Esc)</button>`;
+  // wiring
+  for (const b of $("gmhead").querySelectorAll("button[data-seat]")) b.onclick = () => { gm.seat = +b.dataset.seat; renderGoods(); };
+  $("gmsets").onclick = toggleGoodsSets;
+  for (const b of $("gmbody").querySelectorAll(".counter button")) b.onclick = () => {
+    if (G.gm !== gm) return;
+    const g = b.dataset.good, max = b.dataset.max ? +b.dataset.max : Infinity;
+    gm.chosen[g] = Math.max(0, Math.min(max, (gm.chosen[g] || 0) + +b.dataset.d)); gm.err = ""; renderGoods(); };
+  if (pay) { $("gmcancel").onclick = cancelPayment; $("gmaccept").onclick = acceptPayment; }
+  else $("gmreturn").onclick = closeGoods;
+}
+function toggleGoodsSets() { G.gm.sets = G.gmSets = !G.gm.sets; renderGoods(); }
+function acceptPayment() {
+  const gm = G.gm, c = paymentDue(), p = c && G.view.players[gm.seat];
+  if (!c || !p) return;
+  gm.err = checkPayment(c, gm.chosen, p.goods);
+  if (gm.err) { renderGoods(); return; }
+  const goods = Object.fromEntries(Object.entries(gm.chosen).filter(([, n]) => n > 0));
+  const ws = G.conns[G.view.current_seat];
+  if (ws) ws.send(JSON.stringify({type: "pay", goods}));
+  gm.err = ""; gm.sent = true; renderGoods();
+}
+function cancelPayment() {
+  const c = paymentDue();
+  if (!c) return;
+  send({cmd: c.can_cancel ? "cancel_payment" : "restart_turn"});
+}
+// Keys while the popup is open; it takes every key, so nothing behind it reacts.
+function goodsKey(e) {
+  if (e.key === "Escape") { e.preventDefault(); G.gm.mode === "pay" ? cancelPayment() : closeGoods(); }
+  else if (e.key === "Enter" && G.gm.mode === "pay") { e.preventDefault(); acceptPayment(); }
+  else if ((e.key === "s" || e.key === "S") && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleGoodsSets(); }
 }
 
 // ---------- pan and zoom ----------
@@ -903,7 +1150,7 @@ function renderDrawer() {
   window.addEventListener("pointerup", () => { swallow = !!(drag && drag.left && drag.moved > 6); drag = null; });
   // Arrow keys move the 2D board (the 3D board handles its own keys).
   window.addEventListener("keydown", e => {
-    if (!G || !G.vb || is3D() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!G || !G.vb || is3D() || gmOpen() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || "")) return;
     const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
     if (!d) return;
@@ -952,6 +1199,8 @@ $("restartbtn").onclick = () => send({cmd: "restart_turn"});
 const closeConfirm = () => $("confirmend").classList.add("hidden");
 $("endbtn").onclick = () => { $("confirmend").classList.remove("hidden"); $("keepbtn").focus(); };
 $("keepbtn").onclick = closeConfirm;
+// A click outside the goods popup closes it when it only shows goods (not during a payment).
+$("goodsmodal").onclick = e => { if (e.target === $("goodsmodal") && G && G.gm && G.gm.mode === "view") closeGoods(); };
 $("confirmend").onclick = e => { if (e.target === $("confirmend")) closeConfirm(); };
 $("reallyendbtn").onclick = () => {
   closeConfirm();
@@ -961,6 +1210,7 @@ $("reallyendbtn").onclick = () => {
 $("completebtn").onclick = () => send({cmd: "complete_turn"});
 document.addEventListener("keydown", e => {
   if (!$("confirmend").classList.contains("hidden")) { if (e.key === "Escape") closeConfirm(); return; }
+  if (gmOpen()) { goodsKey(e); return; }
   if (e.key === "Escape" && G && G.menuOpen) { closeHexMenu(); return; }
   if (e.key === "Escape" && G && G.drawer != null) { closeDrawer(); return; }
   if (e.key === "Enter" && G && G.view && !$("completebtn").disabled && !$("turnctl").classList.contains("hidden")) send({cmd: "complete_turn"});
@@ -981,6 +1231,12 @@ function shortcutKey(e) {
   if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
   const k = e.key.toUpperCase(), btn = VIEW_KEYS[k] && $(VIEW_KEYS[k]);
   if (k === "W" && G.view.result && G.showResult) { e.preventDefault(); newGame(); return; }   // not 3D's W
+  if (k === "V" && !e.repeat) {                  // the goods popup: your own goods (or the player to move's)
+    e.preventDefault();
+    const cur = G.view.current_seat;
+    openGoods(G.drawer != null ? G.drawer : G.mine.includes(cur) ? cur : G.mine.length ? G.mine[0] : cur != null ? cur : 0);
+    return;
+  }
   if (btn && !btn.classList.contains("hidden") && (!e.repeat || btn.id === "zin" || btn.id === "zout")) {
     e.preventDefault(); btn.click(); return;              // holding + or - keeps zooming
   }

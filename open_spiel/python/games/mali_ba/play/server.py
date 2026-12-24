@@ -8,6 +8,7 @@ Protocol: docs/design/GAME_SERVER_PROTOCOL.md (version PROTOCOL below). In short
   GET  /api/info                      protocol version, server settings
   GET  /api/board                     the fixed board: hexes, cities, colour names
   GET  /api/models                    network bots that can fill a seat
+  GET  /api/card/{good}?size=256      a goods card image (JPEG)
   POST /api/games                     create a game: {"seats": [...], "seed", "bot_delay"}
   GET  /api/games                     games and their open human seats
   GET  /api/games/{id}                one game's view (as a spectator)
@@ -23,14 +24,16 @@ import asyncio
 import concurrent.futures
 import glob
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import time
+import urllib.parse
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -48,6 +51,9 @@ SETTINGS = {
     "models_dir": MALI_BA_DIR,
     "max_sims": 1600,
     "record_dir": None,
+    # The mali_ba repo's assets/ (this file is play/ in open_spiel/python/games/mali_ba/
+    # there; the open_spiel tree reaches it through a symlink, hence realpath).
+    "cards_dir": os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "assets")),
 }
 _bot_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="bot")
 _game_cache = {}
@@ -163,7 +169,61 @@ MAP_FILE = os.path.join(MALI_BA_DIR, "ui", "mali_ba_map.jpg")
 def _board_config():
     cfg = board_config(_game(), SETTINGS["config_file"])
     cfg["map_url"] = "/api/map" if os.path.exists(MAP_FILE) else None
+    cards = card_files()
+    goods = {c[k] for c in cfg["cities"] for k in ("common_good", "rare_good")}
+    cfg["card_urls"] = {g: "/api/card/" + urllib.parse.quote(g, safe="") for g in sorted(goods) if g in cards}
     return cfg
+
+
+# ---- goods card images -------------------------------------------------------------
+# The card art lives in the mali_ba repo's assets/ (kept out of git): one square JPEG per
+# good, named "Culture - Good.jpg", with "_" for a "/" in the good's name
+# ("Wolof - Cassava_peanuts.jpg"). A good without a card has no entry in card_urls, and
+# the clients draw a plain card with its name instead.
+CARD_SIZES = (128, 256, 512)       # served sizes (pixels square); ?size= picks the nearest
+_card_cache = {}
+
+
+def card_files():
+    """{good name (lower case, "/" restored): path} for the card images found."""
+    out = {}
+    for sub in ("Common (card images)", "Rare (card images)"):
+        for path in glob.glob(os.path.join(SETTINGS["cards_dir"], sub, "*.jpg")):
+            base = os.path.splitext(os.path.basename(path))[0]
+            good = base.split(" - ", 1)[-1].replace("_", "/").strip().lower()
+            out[good] = path
+    return _Caseless(out)
+
+
+class _Caseless(dict):
+    def __contains__(self, k):
+        return dict.__contains__(self, k.lower())
+
+    def __getitem__(self, k):
+        return dict.__getitem__(self, k.lower())
+
+
+@app.get("/api/card/{good:path}")      # :path: "Cassava/peanuts" has a slash
+def card(good: str, size: int = 256):
+    cards = card_files()
+    if good not in cards:
+        raise HTTPException(404, f"no card image for {good!r}")
+    path = cards[good]
+    size = min(CARD_SIZES, key=lambda s: abs(s - size))
+    key = (path, os.path.getmtime(path), size)
+    if key not in _card_cache:
+        try:
+            from PIL import Image
+            im = Image.open(path).convert("RGB")
+            im.thumbnail((size, size), Image.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=88)
+            _card_cache[key] = buf.getvalue()
+        except ImportError:                       # no Pillow: send the full image
+            with open(path, "rb") as f:
+                _card_cache[key] = f.read()
+    return Response(_card_cache[key], media_type="image/jpeg",
+                    headers={"Cache-Control": "max-age=3600"})
 
 
 @app.get("/api/board")
@@ -268,7 +328,7 @@ async def _broadcast(g, last_move, event=None):
         msg = {"type": "state", "seq": g.seq, "last_move": last_move,
                "view": g.session.view(for_seat=-1 if seat is None else seat)}
         if event:
-            msg["event"] = event        # "complete_turn" or "restart_turn"
+            msg["event"] = event        # "complete_turn", "restart_turn", "cancel_payment", ...
         await _send(ws, msg)
     if g.session.is_over() and not g.recorded:
         g.recorded = True
@@ -345,7 +405,20 @@ async def play(ws: WebSocket, gid: str, token: str | None = None):
                         continue
                     await _broadcast(g, rec)
                 _kick_bots(g)
-            elif kind in ("complete_turn", "restart_turn"):
+            elif kind == "pay":
+                # The goods popup pays for an upgrade or a post in one message.
+                if seat is None:
+                    await _send(ws, {"type": "error", "message": "spectators cannot move"})
+                    continue
+                async with g.lock:
+                    try:
+                        recs = g.session.pay(msg.get("goods"), seat=seat)
+                    except IllegalMove as e:
+                        await _send(ws, {"type": "error", "message": str(e)})
+                        continue
+                    await _broadcast(g, recs[-1])
+                _kick_bots(g)
+            elif kind in ("complete_turn", "restart_turn", "cancel_payment"):
                 if seat is None:
                     await _send(ws, {"type": "error", "message": "spectators cannot play"})
                     continue
@@ -443,6 +516,8 @@ def main():
     ap.add_argument("--max_sims", type=int, default=SETTINGS["max_sims"])
     ap.add_argument("--record_dir", default=os.path.join(HERE, "games_played"),
                     help="finished games are saved here as JSON ('' to turn off)")
+    ap.add_argument("--cards_dir", default=SETTINGS["cards_dir"],
+                    help="the goods card images (Common (card images)/, Rare (card images)/)")
     ap.add_argument("--gpu", action="store_true", help="let TensorFlow use the GPU")
     ap.add_argument("--rule", action="append", default=[], metavar="KEY=VALUE",
                     help="override an ini value for these games (repeatable); by default "
@@ -459,7 +534,8 @@ def main():
     SETTINGS["rules"] = rules
     SETTINGS.update(config_file=config,
                     models_dir=os.path.abspath(args.models_dir),
-                    max_sims=args.max_sims, record_dir=args.record_dir or None)
+                    max_sims=args.max_sims, record_dir=args.record_dir or None,
+                    cards_dir=os.path.abspath(args.cards_dir))
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     import tensorflow as tf
     if not args.gpu:

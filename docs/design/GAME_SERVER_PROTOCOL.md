@@ -84,8 +84,15 @@ tab never keeps running an old client after an update.
  "map_rect": [-11.214, -7.147, 21.824, 16.034],
  "map_url": "/api/map",
  "regions": [{"id": 1, "name": "Desert West", "hexes": [[-5, 0, 5], ...]}, ...],
- "regions_source": "engine"}
+ "regions_source": "engine",
+ "card_urls": {"Camels": "/api/card/Camels", "Cassava/peanuts": "/api/card/Cassava%2Fpeanuts", ...}}
 ```
+`card_urls` maps each good that has a card picture to its image (`GET /api/card/{good}`,
+a square JPEG; `?size=` 128, 256 or 512 pixels, default 256). The pictures come from the
+mali_ba repo's `assets/Common (card images)/` and `assets/Rare (card images)/` (not in git;
+`--cards_dir` points elsewhere), named `Culture - Good.jpg` with `_` for a `/` in the
+good's name. A good with no picture is missing from `card_urls`; the clients then draw a
+plain card with its name.
 `regions` comes from the engine (the hexes each region holds, as used in scoring). With
 an engine built before the region bindings (19 October 2026) the server reads the same
 regions from the ini instead, and `regions_source` is `"ini"`.
@@ -143,6 +150,8 @@ Messages the client sends:
 | `{"type": "move", "action": 812}` | play a move: its `action` id or its `name` (e.g. `"MancalaDir_2"`) from `legal_moves` |
 | `{"type": "complete_turn"}` | your turn is done (`view.turn.complete`): pass play to the next player |
 | `{"type": "restart_turn"}` | put the game back to the start of your turn (any time during it, also once it is done) |
+| `{"type": "pay", "goods": {"Salt": 2, "Millet": 1}}` | pay for the upgrade or post in `view.choice` (kind `upgrade_payment` or `post_payment`) in one go; checked in full first, so a wrong payment is rejected and changes nothing |
+| `{"type": "cancel_payment"}` | take back the upgrade or post being paid for (and any goods paid toward it): the game goes back to just before that move (`view.choice.can_cancel`) |
 | `{"type": "end_game"}` | stop the game for everyone, from any human seat, or from a spectator when every seat is a bot (clients should ask "are you sure?" first); no winner, the game is saved and leaves the games list |
 | `{"type": "view"}` | ask for the current state again |
 | `{"type": "ping"}` | the server answers `{"type": "pong"}` |
@@ -152,7 +161,7 @@ Messages the server sends:
 | Message | When |
 |---|---|
 | `{"type": "welcome", "protocol": 2, "game_id", "seat", "seq", "board_config", "view"}` | on connecting; `seat` is `null` for spectators; `board_config` is what `/api/board` returns |
-| `{"type": "state", "seq", "last_move", "view"}` | after every move by anyone; after a seat is claimed, and after `complete_turn` or `restart_turn`, `last_move` is `null` and `event` names the command |
+| `{"type": "state", "seq", "last_move", "view"}` | after every move by anyone (after `pay`, `last_move` is the last good paid); after a seat is claimed, and after `complete_turn`, `restart_turn` or `cancel_payment`, `last_move` is `null` and `event` names the command |
 | `{"type": "error", "message"}` | a rejected move or a bad message; the game is unchanged |
 
 A move is rejected when it isn't your turn, the game is over, the connection is a
@@ -255,11 +264,20 @@ turn, and `view.choice` says which:
 - after `upgrade`, when there is more than one way to pay, phase `UPGRADE_PAYMENT`: one
   `pay_rare`, or `pay_good` three times (cost from the ini).
   `choice = {"kind": "upgrade_payment", "hex", "paid", "cost"}`;
+- after `place_post` on a hex with no meeple, phase `OPTIONAL_POST_PAYMENT` (every seat;
+  bots pay as before): one `pay_good`.
+  `choice = {"kind": "post_payment", "hex", "paid": 0, "cost": 1}`;
 - after `take_income`, for each source with more than one outcome (a center on a route:
   one rare good of a connected city or two of their common goods; a center on no route
   or a post with several equally near cities), phase `INCOME_CHOICE`:
   `choice = {"kind": "income", "hex", "left"}`. The goods arrive together after the
   last choice.
+
+A payment's `choice` also has `can_cancel` (true when `cancel_payment` can take back the
+move that asked for it). The clients pay through their goods popup and `pay`, which sends
+the whole payment at once: an upgrade takes one rare good (only before any common good is
+paid) or the common goods still owed (`cost` - `paid`); a post takes one common good.
+The `pay_good` / `pay_rare` moves stay legal one at a time too.
 
 `spend_cost` is the set points a payment would lose; `set_gain` what an income option
 would add (counting the options already chosen this income); both are also appended to
@@ -295,7 +313,13 @@ goods and kinds, posts left, one pip per region (filled when they hold a rare go
 it) and routes against the end condition; clicking a row opens a goods drawer over the
 board (every good with its city, region and "if spent" cost, the sets, and the regions),
 with a tab per player. Esc or × closes it. It sits over the board so the sidebar stays
-narrow on tablets.
+narrow on tablets. The goods popup (V, or the drawer's Cards button) shows a player's
+goods as cards: one stack per good with its count, or with Show sets (S) one row per set
+as scoring counts them; Return or Esc closes it. When you must pay (an upgrade, or a post
+on a hex with no meeple) it opens by itself, says what is owed and shows a counter
+(− n + / held) under each good, with the set points before and after; Accept (Enter)
+checks the choice and sends it, Cancel (Esc) takes back the upgrade or post. The pygame
+client has the same popup.
 
 **Pygame** (`play/pygame_client.py`) needs only pygame, websockets and the mali_ba package
 (`PYTHONPATH=open_spiel/python/games`); it does not need the engine build.

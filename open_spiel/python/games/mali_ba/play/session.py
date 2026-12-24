@@ -29,7 +29,9 @@ SetGoodsChoiceSeats, 2026-10-20): which goods pay for an upgrade, and which good
 from an income source that offers a choice. Those are extra decisions in the turn
 (phases UPGRADE_PAYMENT and INCOME_CHOICE; view()["choice"] says which). Bots never see
 them: they choose on a copy of the state with the choices off, where the engine pays and
-collects as in training.
+collects as in training. A human's payment (an upgrade, or a post on a hex with no meeple,
+phase OPTIONAL_POST_PAYMENT) can be sent whole with pay({good: n}) and taken back with
+cancel_payment() (the clients' goods popup).
 
 Not thread-safe by itself: a server holds one lock per session (bot_move can take
 seconds; run it off the event loop).
@@ -45,6 +47,13 @@ from mali_ba.play.goods import GoodsSummarizer, annotate_choices, read_rules, re
 
 class IllegalMove(ValueError):
     pass
+
+
+# Goods choices that are payments (choice_info kinds), and the phases they happen in.
+PAYMENT_KINDS = ("upgrade_payment", "post_payment")
+PAYMENT_PHASES = ("UPGRADE_PAYMENT", "OPTIONAL_POST_PAYMENT")
+# Moves that can lead to a payment: cancel_payment() goes back to just before one.
+PAYMENT_STARTS = ("upgrade", "place_post")
 
 
 # Engine enums (mali_ba_common.h): seats are PlayerColor 0..; meeples in board JSON
@@ -152,6 +161,10 @@ class GameSession:
         self.awaiting_complete = None
         self.ended_by = None       # a human seat that ended the game early (None: a spectator)
         self.ended_early = False   # stopped with end_game
+        # While a human pays (PAYMENT_PHASES): the game just before the move that asked
+        # for the payment (an upgrade, or a post on a hex with no meeple), for
+        # cancel_payment(). {"state", "history_len"}; None otherwise.
+        self._before_payment = None
         self._resolve_chance()
         self._start_turn()
 
@@ -206,14 +219,20 @@ class GameSession:
     def choice_info(self, state_json=None):
         """The goods choice in progress, for the prompt and the board highlight:
         {"kind": "upgrade_payment", "hex", "paid", "cost"} (common goods paid so far, of
-        cost; or one rare good) or {"kind": "income", "hex", "left"} (sources still to
-        decide, this one included); None otherwise."""
+        cost; or one rare good), {"kind": "post_payment", "hex", "paid": 0, "cost": 1} (a
+        post on a hex with no meeple: one common good), or {"kind": "income", "hex",
+        "left"} (sources still to decide, this one included); None otherwise. A payment
+        also has "can_cancel": cancel_payment() can take back the move that asked for it."""
         sj = state_json if state_json is not None else self.state_json()
         mid = sj.get("midTurnState") or {}
         phase = self.phase()
         if phase == "UPGRADE_PAYMENT" and mid.get("upgradeHex"):
             return {"kind": "upgrade_payment", "hex": list(parse_hex(mid["upgradeHex"])),
                     "paid": mid.get("upgradeCommonPaid", 0), "cost": mid.get("upgradeCostCommon", 3)}
+        if phase == "OPTIONAL_POST_PAYMENT" and mid.get("lastActionHex"):
+            # A post on a hex with no meeple: one common good pays for it.
+            return {"kind": "post_payment", "hex": list(parse_hex(mid["lastActionHex"])),
+                    "paid": 0, "cost": 1}
         if phase == "INCOME_CHOICE" and mid.get("incomeChoiceHex"):
             return {"kind": "income", "hex": list(parse_hex(mid["incomeChoiceHex"])),
                     "left": mid.get("incomeChoicesLeft", 1)}
@@ -282,9 +301,15 @@ class GameSession:
             "result": self.result(),
             "goods": self.goods_list,
             "players": self._goods.summary(sj),   # goods, sets, rare regions (goods.py)
-            "choice": self.choice_info(sj),
+            "choice": self._choice_with_cancel(sj),
             "turn": self.turn_info(),
         }
+
+    def _choice_with_cancel(self, sj):
+        c = self.choice_info(sj)
+        if c and c["kind"] in PAYMENT_KINDS:
+            c["can_cancel"] = self._before_payment is not None
+        return c
 
     def turn_info(self):
         """For a human's turn: {"seat", "moves" (decisions so far this turn),
@@ -310,13 +335,80 @@ class GameSession:
             raise IllegalMove(f"seat {cur} is a bot")
         if self.awaiting_complete is not None:
             raise IllegalMove("the turn is done: complete it or restart it")
-        rec = self._apply(self._to_action(move))
+        a = self._to_action(move)
+        before = {"state": self.state.clone(), "history_len": len(self.history)}
+        rec = self._apply(a)
+        if self.state.is_terminal() or self.phase() not in PAYMENT_PHASES:
+            self._before_payment = None
+        elif rec["kind"] in PAYMENT_STARTS:
+            self._before_payment = before     # Cancel goes back to before this move
         # The turn is done when play passes on, and after every token placement: with
         # serpentine placement a player places twice in a row, but each is its own turn.
         if (self.state.is_terminal() or self.state.current_player() != cur
                 or rec["kind"] == "place_token"):
             self.awaiting_complete = cur      # wait for Complete Turn
         return rec
+
+    def pay(self, goods, seat=None):
+        """Pays for the upgrade or post being paid for (view()["choice"] kind
+        upgrade_payment or post_payment) in one go. goods: {good name: number}, common or
+        rare. An upgrade takes the common goods still owed (choice "cost" - "paid"), or
+        one rare good before any common good is paid; a post takes one common good.
+        Checked in full before anything is applied, so a wrong payment changes nothing.
+        Returns the history records (one per good)."""
+        c = self.choice_info()
+        if self.current_seat() is None or self.awaiting_complete is not None or not c \
+                or c["kind"] not in PAYMENT_KINDS:
+            raise IllegalMove("there is no payment to make now")
+        if seat is not None and seat != self.current_seat():
+            raise IllegalMove(f"it is seat {self.current_seat()}'s turn, not seat {seat}'s")
+        if not isinstance(goods, dict) or not all(
+                isinstance(g, str) and isinstance(n, int) and not isinstance(n, bool) and n >= 0
+                for g, n in goods.items()):
+            raise IllegalMove('goods must be {"good name": number, ...}')
+        goods = {g: n for g, n in goods.items() if n > 0}
+        rare = {g: n for g, n in goods.items() if g in self.rare_list}
+        common = {g: n for g, n in goods.items() if g not in self.rare_list}
+        unknown = [g for g in common if g not in self.goods_list]
+        if unknown:
+            raise IllegalMove(f"unknown good {unknown[0]!r}")
+        owed = c["cost"] - c["paid"]
+        n_common, n_rare = sum(common.values()), sum(rare.values())
+        if c["kind"] == "post_payment":
+            if n_rare or n_common != 1:
+                raise IllegalMove("a trading post here costs exactly one common good")
+        elif n_rare:
+            if n_common or n_rare != 1:
+                raise IllegalMove(f"pay with one rare good or {owed} common goods, not both")
+            if c["paid"]:
+                raise IllegalMove("common goods are already paid: finish with common goods")
+        elif n_common != owed:
+            raise IllegalMove(f"choose {owed} common good{'s' if owed != 1 else ''}"
+                              f" (or one rare good); {n_common} chosen")
+        steps = ([(f"PayRare_{self.rare_list.index(g)}", g) for g, n in rare.items() for _ in range(n)]
+                 + [(f"PayGood_{self.goods_list.index(g)}", g) for g, n in sorted(common.items())
+                    for _ in range(n)])
+        # Try it on a copy first: every good must be held and every step legal.
+        trial = self.state.clone()
+        p = self.state.current_player()
+        for name, good in steps:
+            by_name = {trial.action_to_string(p, a): a for a in trial.legal_actions()}
+            if name not in by_name:
+                raise IllegalMove(f"you don't have enough {good} for this payment")
+            trial.apply_action(by_name[name])
+        return [self.apply(name, seat=seat) for name, _ in steps]
+
+    def cancel_payment(self, seat=None):
+        """Takes back the upgrade or post being paid for (and any goods paid toward it):
+        the game goes back to just before that move."""
+        if self._before_payment is None or self.phase() not in PAYMENT_PHASES:
+            raise IllegalMove("there is no payment to cancel")
+        if seat is not None and seat != self.current_seat():
+            raise IllegalMove(f"it is seat {self.current_seat()}'s turn, not seat {seat}'s")
+        b, self._before_payment = self._before_payment, None
+        self.state = b["state"].clone()
+        del self.history[b["history_len"]:]
+        self.awaiting_complete = None
 
     def complete_turn(self, seat=None):
         """The human whose turn is done hands play to the next player."""
@@ -327,6 +419,7 @@ class GameSession:
             raise IllegalMove(f"it is seat {cur}'s turn, not seat {seat}'s")
         self.awaiting_complete = None
         self._turn = None
+        self._before_payment = None
         self._start_turn()
 
     def restart_turn(self, seat=None):
@@ -338,6 +431,7 @@ class GameSession:
         self.state = self._turn["state"].clone()
         del self.history[self._turn["history_len"]:]
         self.awaiting_complete = None
+        self._before_payment = None
 
     def end_game(self, seat):
         """A human player stops the game for everyone; so may a spectator (seat None) when

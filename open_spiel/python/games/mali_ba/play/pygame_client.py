@@ -28,7 +28,11 @@ a hex menu. The Routes and Highlight City Names buttons (top left of the
 board) toggle trade routes and bring city names in front of the pieces; Show Regions
 shades and outlines each hex in its region's colour (both remembered in
 ~/.config/mali_ba/pygame_client.json). Click a player's row in the sidebar for their goods
-drawer (goods, sets, rare-good regions; Esc closes it). Keys: F fits the board, + and - zoom, arrow keys move it (as does right-drag), U toggles trade routes, G regions, Y city names,
+drawer (goods, sets, rare-good regions; Esc closes it). V (or the drawer's Cards button)
+opens the goods popup: the goods as cards, stacked, or with Show sets (S) arranged in the
+sets scoring counts; Return or Esc closes it. When you must pay (an upgrade, or a post on
+a hex with no meeple) it opens by itself with a counter under each good: Accept (Enter)
+pays, Cancel (Esc) takes back the upgrade or post. Keys: F fits the board, + and - zoom, arrow keys move it (as does right-drag), U toggles trade routes, G regions, Y city names,
 H (or the box's Hide button) shrinks the final score to an "Open summary >>" button;
 in a game started with --new, its New game (W) button starts another with the same seats.
 Esc closes a menu or quits. Recent moves scroll back through the whole game (mouse
@@ -36,6 +40,7 @@ wheel over them, or drag their scrollbar); a new move jumps back to the newest. 
 sidebar) stops the game for everyone after asking.
 """
 import argparse
+import io
 import json
 import math
 import os
@@ -55,12 +60,15 @@ from mali_ba.classes.classes_other import City, HexCoord, TradePostType
 from mali_ba.classes.game_state import GameStateCache
 from mali_ba.ui import visualizer_drawing
 from mali_ba.ui.visualizer_other import parse_and_update_state_from_json
+from mali_ba.play.goods import set_points, set_score, sets_of
 
 SIDEBAR_W = 340
 # Moves a single click may play at once: frequent and unambiguous. Any other hex move
 # (an upgrade, a mancala start) opens a menu by the hex first, even when it is the only
 # choice there, so a costly decision is never made by one stray click.
 ONE_CLICK = {"mancala_step", "place_token"}
+LISTED_HEX_KINDS = {"upgrade"}   # hex moves also listed as sidebar buttons (as on the web)
+PAY_KINDS = ("upgrade_payment", "post_payment")   # view["choice"] kinds the goods popup pays
 # Colour-blind-safe region colours (Okabe-Ito), as in web/index.html. Yellow comes late: too close to the playable-hex highlight.
 REGION_RGB = [(0xE6, 0x9F, 0x00), (0x56, 0xB4, 0xE9), (0x00, 0x9E, 0x73), (0xCC, 0x79, 0xA7),
               (0x00, 0x72, 0xB2), (0xD5, 0x5E, 0x00), (0xF0, 0xE4, 0x42), (0x99, 0x99, 0x33)]
@@ -85,7 +93,8 @@ def progress(n, need):
 
 
 def sets_line(p):
-    """'8 kinds 60 · 3 kinds 6 x4 · 1 kind 1 x29 = 187 pts': equal sets grouped."""
+    """'8 kinds (60) · 3 kinds x4 (24) · 1 kind x29 (29) = 113 pts': equal sets grouped,
+    each group's subtotal in parentheses; one set alone is just '5 kinds 19 pts'."""
     if not p["sets"]:
         return "no goods yet"
     parts = []
@@ -94,8 +103,12 @@ def sets_line(p):
             parts[-1][2] += 1
         else:
             parts.append([x["size"], x["points"], 1])
-    return (" \u00b7 ".join(f"{n} kind{'s' if n > 1 else ''} {pts}" + (f" x{k}" if k > 1 else "")
-                            for n, pts, k in parts) + f" = {p['set_points']} pts")
+    if len(parts) == 1 and parts[0][2] == 1:      # one set: its points are the total
+        n = parts[0][0]
+        return f"{n} kind{'s' if n > 1 else ''} {p['set_points']} pts"
+    # several: each group's subtotal in parentheses, then the total
+    return " \u00b7 ".join(f"{n} kind{'s' if n > 1 else ''}" + (f" x{k}" if k > 1 else "") + f" ({pts * k})"
+                            for n, pts, k in parts) + f" = {p['set_points']} pts"
 
 
 def load_prefs():
@@ -273,6 +286,12 @@ class Client:
         self.drawer_rect = None
         self.drawer_buttons = []     # [(rect, seat | "close")]
         self.region_index = {r["id"]: i for i, r in enumerate(board_cfg.get("regions") or [])}
+        # The goods popup (draw_goods): {"mode": "view" | "pay", "seat", "sets", "chosen",
+        # "err"}, or None. Show sets is remembered while the window is open.
+        self.gm, self.gm_sets = None, False
+        self.gm_buttons, self.gm_rect, self.gm_body = [], None, None
+        self.gm_scroll = self.gm_scroll_max = 0
+        self.card_raw, self.card_scaled = {}, {}   # card pictures from the server
         self.fit()
 
     # -- geometry (flat-top cube coordinates, as in ui/visualizer.py) --
@@ -339,6 +358,8 @@ class Client:
                     self.status = f"{who}: {lm['label']}"
             elif t == "error":
                 self.status = "Rejected: " + msg["message"]
+                if self.gm:
+                    self.gm["err"] = msg["message"]
             elif t == "closed":
                 self.status = "Disconnected: " + msg["message"]
 
@@ -385,15 +406,18 @@ class Client:
 
     def listed_moves(self):
         """The moves shown as buttons: those with no hex (routes narrowed by the hexes
-        clicked), plus every move on the selected hex when it has several."""
+        clicked), upgrades (also on the board, but a hex with a token offers the mancala
+        start too, so an upgrade there is easy to miss), plus every move on the selected
+        hex when it has several."""
         out = []
         for m in self.my_moves():
-            if m.get("hex"):
+            if m.get("hex") and m["kind"] not in LISTED_HEX_KINDS:
                 continue
             if m.get("hexes") and self.route_filter and                     not self.route_filter <= {HexCoord(*h) for h in m["hexes"]}:
                 continue
             out.append(m)
-        return out + (self.moves_at(self.selected_hex) if self.selected_hex else [])
+        return out + ([m for m in self.moves_at(self.selected_hex) if m not in out]
+                      if self.selected_hex else [])
 
     def toggle_tool(self, what):
         """A toolbar toggle (button or key U / G / Y). Regions and names are remembered.
@@ -477,6 +501,9 @@ class Client:
 
     # -- input --
     def click(self, pos):
+        if self.gm:                          # the goods popup is modal too
+            self.goods_click(pos)
+            return
         if self.confirm_end:                 # the box is modal: only its buttons count
             for r, what in self.confirm_buttons:
                 if r.collidepoint(pos):
@@ -496,7 +523,10 @@ class Client:
         if self.drawer is not None and self.drawer_rect and self.drawer_rect.collidepoint(pos):
             for r, what in self.drawer_buttons:
                 if r.collidepoint(pos):
-                    self.drawer = None if what == "close" else what
+                    if what == "cards":
+                        self.open_goods(self.drawer)
+                    else:
+                        self.drawer = None if what == "close" else what
             return                           # a click inside the drawer never reaches the board
         for r, seat in self.seat_rects:
             if r.collidepoint(pos):
@@ -567,6 +597,9 @@ class Client:
                 self.draw_result(self.view["result"])
             else:
                 self.draw_result_mini()
+        self.sync_goods()
+        if self.gm:
+            self.draw_goods()
         if self.confirm_end:
             self.draw_confirm_end()
         pygame.display.flip()
@@ -790,6 +823,8 @@ class Client:
             pygame.draw.circle(self.screen, BLACK, self.hex_to_pixel(h), int(size * 0.8), 3)
         pos = pygame.mouse.get_pos()
         for rect, m in self.buttons:
+            if m.get("hex") and rect.collidepoint(pos):        # a listed hex move: ring its hex
+                pygame.draw.circle(self.screen, BLACK, self.hex_to_pixel(HexCoord(*m["hex"])), int(size * 0.85), 3)
             if m.get("hexes") and rect.collidepoint(pos):
                 seat = self.view["current_seat"]
                 pts, dots = visualizer_drawing.route_lanes(
@@ -1045,6 +1080,11 @@ class Client:
             self.text(label, r.x + 18, r.y + 5, self.small, max_w=tw - 22)
             self.drawer_buttons.append((r, i))
             tx += tw + 4
+        cards = pygame.Rect(box.right - 32 - 82, y, 76, 22)
+        pygame.draw.rect(self.screen, YELLOW if cards.collidepoint(mouse) else (250, 250, 245), cards, border_radius=5)
+        pygame.draw.rect(self.screen, GRAY, cards, 1, border_radius=5)
+        self.text("Cards (V)", cards.x + 8, cards.y + 5, self.small)
+        self.drawer_buttons.append((cards, "cards"))
         close = pygame.Rect(box.right - 32, y, 22, 22)
         pygame.draw.rect(self.screen, YELLOW if close.collidepoint(mouse) else (250, 250, 245), close, border_radius=5)
         pygame.draw.rect(self.screen, GRAY, close, 1, border_radius=5)
@@ -1090,7 +1130,9 @@ class Client:
                 head += f" \u00b7 ROUTES {progress(rt['active'], rt['needed'])}"
             y = self.text(head, x, y, self.small, DARK_GRAY, iw)
             if rg["needed"]:
-                for line in self.wrap(f"The game ends when a player with {rt['needed'] or 'enough'} routes "
+                need = rt["needed"]
+                who = f" with at least {need} route{'s' if need > 1 else ''}" if need else ""
+                for line in self.wrap(f"The end of the game would be triggered if a player{who} "
                                       f"holds rare goods from {rg['needed']} regions.", self.small, iw):
                     y = self.text(line, x, y, self.small, GRAY)
             y += 4
@@ -1103,13 +1145,352 @@ class Client:
                     self.text(", ".join(r["goods"]), cx + 15, cy + 15, self.small, DARK_GRAY, half - 18)
         self.screen.set_clip(None)
 
+    # -- the goods popup (as in the web client) --
+    # A player's goods as cards: one stack per good (the top card shows its picture, the
+    # count beside it), or with Show sets (S) one row per set, as scoring counts them.
+    # "view": anyone's goods, tabs for each player; Return or Esc closes it. "pay": opens
+    # by itself when a player at this screen must pay (an upgrade: one rare good or the
+    # common goods still owed; a post on a hex with no meeple: one common good); a
+    # counter under each good picks how many; Accept (Enter) checks the choice and sends
+    # it; Cancel (Esc) takes back the upgrade or post.
+
+    def payment_due(self):
+        c = (self.view or {}).get("choice")
+        return c if c and c["kind"] in PAY_KINDS and self.my_moves() else None
+
+    def open_goods(self, seat):
+        if self.view and not self.payment_due():
+            self.gm = {"mode": "view", "seat": seat, "sets": self.gm_sets, "chosen": {}, "err": ""}
+            self.gm_scroll = 0
+            if self.menu:
+                self.close_menu()
+
+    def sync_goods(self):
+        """Open the popup for a payment; close it once the payment is made or cancelled."""
+        c = self.payment_due()
+        if c:
+            sig = (self.view["current_seat"], c["kind"], tuple(c["hex"]), c["paid"])
+            if not self.gm or self.gm["mode"] != "pay" or self.gm.get("sig") != sig:
+                self.gm = {"mode": "pay", "seat": self.view["current_seat"], "sets": self.gm_sets,
+                           "chosen": {}, "err": "", "sig": sig}
+                self.gm_scroll = 0
+        elif self.gm and self.gm["mode"] == "pay":
+            self.gm = None
+
+    def card_image(self, good, size):
+        """The good's card picture at size x size pixels (from the server, cached), or None."""
+        key = (good, size)
+        if key in self.card_scaled:
+            return self.card_scaled[key]
+        if good not in self.card_raw:
+            url = (self.cfg.get("card_urls") or {}).get(good)
+            img = None
+            if url:
+                try:
+                    with urllib.request.urlopen(f"{self.server.base}{url}?size=256", timeout=10) as r:
+                        img = pygame.image.load(io.BytesIO(r.read()), "card.jpg").convert()
+                except Exception:
+                    img = None
+            self.card_raw[good] = img
+        raw = self.card_raw[good]
+        self.card_scaled[key] = pygame.transform.smoothscale(raw, (size, size)) if raw else None
+        return self.card_scaled[key]
+
+    def draw_card(self, good, kind, x, y, size, outline=None):
+        r = pygame.Rect(x, y, size, size)
+        img = self.card_image(good, size)
+        if img:
+            self.screen.blit(img, r)
+        else:
+            pygame.draw.rect(self.screen, (246, 240, 226), r, border_radius=6)
+            lines = self.wrap(good, self.small, size - 10)
+            ty = r.centery - len(lines) * self.small.get_linesize() // 2
+            for line in lines:
+                tw = self.small.size(line)[0]
+                ty = self.text(line, r.centerx - tw // 2, ty, self.small, (107, 90, 67))
+        pygame.draw.rect(self.screen, (160, 122, 28) if kind == "rare" else (185, 171, 146), r, 1, border_radius=6)
+        if outline:
+            pygame.draw.rect(self.screen, outline, r.inflate(6, 6), 3, border_radius=8)
+
+    def draw_stack(self, g, n, x, y, size, outline=None):
+        """n cards of good g (up to 5 drawn), the top one with its picture; a count badge."""
+        layers = min(max(n, 1), 5)
+        for i in range(layers - 1, 0, -1):
+            r = pygame.Rect(x + 4 * i, y + 4 * i, size, size)
+            pygame.draw.rect(self.screen, (246, 240, 226), r, border_radius=6)
+            pygame.draw.rect(self.screen, (185, 171, 146), r, 1, border_radius=6)
+        self.draw_card(g["name"], g["kind"], x, y, size, outline)
+        if n > 1:
+            label = f"x{n}"
+            bw = max(26, self.small.size(label)[0] + 12)
+            badge = pygame.Rect(x + size - bw + 10, y + size - 16, bw, 26)
+            pygame.draw.rect(self.screen, (43, 38, 32), badge, border_radius=13)
+            self.text(label, badge.centerx - self.small.size(label)[0] // 2, badge.y + 7, self.small, WHITE)
+
+    def pay_rule(self, c):
+        owed = c["cost"] - c["paid"]
+        rare_ok = c["kind"] == "upgrade_payment" and not c["paid"]
+        if c["kind"] == "post_payment":
+            text = "Pay one common good for the trading post (this hex has no meeple)."
+        else:
+            text = f"Pay one rare good, or {owed} common good{'s' if owed > 1 else ''}" + (
+                f" ({c['paid']} of {c['cost']} already paid; rare goods no longer allowed)." if c["paid"] else ".")
+        return owed, rare_ok, text
+
+    def pay_problem(self, c, chosen, goods):
+        """What is wrong with the chosen payment ("" when it is right)."""
+        owed, rare_ok, _ = self.pay_rule(c)
+        kind = {g["name"]: g["kind"] for g in goods}
+        nc = sum(n for g, n in chosen.items() if n > 0 and kind.get(g) != "rare")
+        nr = sum(n for g, n in chosen.items() if n > 0 and kind.get(g) == "rare")
+        if not nc and not nr:
+            return "Choose the goods to pay with first."
+        if nr and not rare_ok:
+            return ("A trading post is paid with a common good, not a rare one." if c["kind"] == "post_payment"
+                    else "Common goods are already paid: finish with common goods.")
+        if nr and nc:
+            return f"Pay with one rare good or {owed} common goods, not both."
+        if nr > 1:
+            return "One rare good is enough."
+        if not nr and nc != owed:
+            return f"Choose {owed} common good{'s' if owed > 1 else ''}: you have chosen {nc}."
+        return ""
+
+    def accept_payment(self):
+        c = self.payment_due()
+        if not c or not self.gm:
+            return
+        p = self.view["players"][self.gm["seat"]]
+        self.gm["err"] = self.pay_problem(c, self.gm["chosen"], p["goods"])
+        if self.gm["err"]:
+            return
+        conn = self.conns.get(self.view["current_seat"])
+        if conn is not None:
+            conn.send({"type": "pay", "goods": {g: n for g, n in self.gm["chosen"].items() if n > 0}})
+            self.status = "sent: payment"
+
+    def cancel_payment(self):
+        c = self.payment_due()
+        if c:
+            self.send_move({"_cmd": "cancel_payment" if c.get("can_cancel") else "restart_turn",
+                            "label": "Cancel payment"})
+
+    def goods_key(self, e):
+        """Keys while the popup is open: it takes them all."""
+        if e.key == pygame.K_ESCAPE:
+            self.cancel_payment() if self.gm["mode"] == "pay" else setattr(self, "gm", None)
+        elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and self.gm["mode"] == "pay":
+            self.accept_payment()
+        elif e.key == pygame.K_s:
+            self.toggle_goods_sets()
+
+    def toggle_goods_sets(self):
+        self.gm["sets"] = self.gm_sets = not self.gm["sets"]
+        self.gm_scroll = 0
+
+    def goods_click(self, pos):
+        for r, what in self.gm_buttons:
+            if r.collidepoint(pos):
+                kind = what[0]
+                if kind == "seat":
+                    self.gm["seat"], self.gm_scroll = what[1], 0
+                elif kind == "sets":
+                    self.toggle_goods_sets()
+                elif kind == "inc":
+                    _, good, d, most = what
+                    self.gm["chosen"][good] = max(0, min(most, self.gm["chosen"].get(good, 0) + d))
+                    self.gm["err"] = ""
+                elif kind == "accept":
+                    self.accept_payment()
+                elif kind == "cancel":
+                    self.cancel_payment()
+                elif kind == "return":
+                    self.gm = None
+                return
+        if self.gm["mode"] == "view" and self.gm_rect and not self.gm_rect.collidepoint(pos):
+            self.gm = None                 # a click outside closes it (not during a payment)
+
+    def gm_button(self, label, r, what, primary=False, enabled=True, on=False):
+        hov = enabled and r.collidepoint(pygame.mouse.get_pos())
+        fill = ((181, 101, 29) if primary else YELLOW if on else (250, 250, 245)) if enabled else (238, 236, 232)
+        if hov and not primary:
+            fill = YELLOW
+        pygame.draw.rect(self.screen, fill, r, border_radius=6)
+        pygame.draw.rect(self.screen, DARK_GRAY if enabled else GRAY, r, 1, border_radius=6)
+        tw = self.font.size(label)[0]
+        self.text(label, r.centerx - tw // 2, r.centery - 7, self.font,
+                  (WHITE if primary else BLACK) if enabled else GRAY)
+        if enabled:
+            self.gm_buttons.append((r, what))
+
+    def draw_goods(self):
+        self.gm_buttons, self.gm_rect = [], None
+        gm, v = self.gm, self.view
+        players = (v or {}).get("players") or []
+        if not gm or gm["seat"] >= len(players):
+            self.gm = None
+            return
+        p = players[gm["seat"]]
+        goods = p["goods"]                       # rare first, then common, each alphabetical
+        pay = v["choice"] if gm["mode"] == "pay" else None
+        counts = {g["name"]: g["count"] for g in goods}
+        after = dict(counts)
+        for g, n in gm["chosen"].items():
+            after[g] = after.get(g, 0) - n
+        w, h = self.screen.get_size()
+        shade = pygame.Surface((w, h), pygame.SRCALPHA)
+        shade.fill((30, 25, 20, 115))
+        self.screen.blit(shade, (0, 0))
+        bw, bh = min(980, w - 32), min(h - 32, 640)
+        box = pygame.Rect((w - bw) // 2, (h - bh) // 2, bw, bh)
+        self.gm_rect = box
+        pygame.draw.rect(self.screen, (251, 248, 241), box, border_radius=12)
+        pygame.draw.rect(self.screen, DARK_GRAY, box, 1, border_radius=12)
+        x, y, iw = box.x + 18, box.y + 14, box.width - 36
+        # header
+        if pay:
+            owed, rare_ok, rule = self.pay_rule(pay)
+            what = "trading post" if pay["kind"] == "post_payment" else "upgrade"
+            y = self.text(f"Pay for the {what} at ({','.join(map(str, pay['hex']))})", x, y, self.big)
+            y = self.text(rule, x, y + 2, self.font)
+        else:
+            y = self.text(f"{self.seat_name(gm['seat'])}'s goods", x, y, self.big)
+            y = self.text(f"{p['total']} goods, {p['kinds']} kinds · sets {p['set_points']} pts",
+                          x, y + 2, self.small, DARK_GRAY)
+        y += 6
+        row_y = y
+        if pay:
+            before, now = set_points(counts), set_points(after)
+            nr = sum(gm["chosen"].get(g["name"], 0) for g in goods if g["kind"] == "rare")
+            nc = sum(gm["chosen"].get(g["name"], 0) for g in goods if g["kind"] == "common")
+            chosen = f"{nr} rare" if nr else f"{nc} of {owed} common"
+            d = now - before
+            self.text(f"Chosen: {chosen} · set points {before} -> {now}" + (f" ({d})" if d else ""),
+                      x, y + 6, self.font)
+        else:
+            tx = x
+            for seat in v["seats"]:
+                i = seat["seat"]
+                label = self.seat_name(i)
+                tw = min(150, self.small.size(label)[0] + 26)
+                r = pygame.Rect(tx, y, tw, 26)
+                on = i == gm["seat"]
+                pygame.draw.rect(self.screen, YELLOW if r.collidepoint(pygame.mouse.get_pos()) else (250, 250, 245),
+                                 r, border_radius=5)
+                pygame.draw.rect(self.screen, BLACK if on else GRAY, r, 2 if on else 1, border_radius=5)
+                pygame.draw.circle(self.screen, PLAYER_COLOR_DICT.get(PlayerColor.from_int(i), GRAY),
+                                   (r.x + 10, r.centery), 5)
+                self.text(label, r.x + 18, r.y + 7, self.small, max_w=tw - 22)
+                self.gm_buttons.append((r, ("seat", i)))
+                tx += tw + 4
+        sets_label = "Show sets (S)"
+        sr = pygame.Rect(box.right - 18 - self.font.size(sets_label)[0] - 20, row_y, self.font.size(sets_label)[0] + 20, 28)
+        self.gm_button(sets_label, sr, ("sets",), on=gm["sets"])
+        y = row_y + 36
+        pygame.draw.line(self.screen, LIGHT_GRAY, (box.x, y), (box.right, y))
+        foot_y = box.bottom - 54
+        pygame.draw.line(self.screen, LIGHT_GRAY, (box.x, foot_y), (box.right, foot_y))
+        # body (scrolls with the wheel)
+        body = pygame.Rect(box.x + 1, y + 1, box.width - 2, foot_y - y - 2)
+        self.gm_body = body
+        self.screen.set_clip(body)
+        by = body.y + 12 - self.gm_scroll
+        if not goods:
+            self.text("No goods yet.", x, by, self.font, DARK_GRAY)
+            content_h = 40
+        elif gm["sets"]:
+            show = after if pay else counts
+            sets = sets_of(show)          # sizes only; rebuild the goods of each set
+            left = {g: n for g, n in show.items() if n > 0}
+            by_name = {g["name"]: g for g in goods}
+            if pay:
+                by = self.text("Your sets after paying the goods chosen.", x, by, self.small, DARK_GRAY) + 4
+            size, slot = 76, 90
+            for i, n_kinds in enumerate(sets):
+                members = sorted(left, key=lambda g: (by_name[g]["kind"] != "rare", g))
+                left = {g: n - 1 for g, n in left.items() if n > 1}
+                self.text(f"Set {i + 1}", x, by + 4, self.font)
+                self.text(f"{n_kinds} kind{'s' if n_kinds > 1 else ''} · {set_score(n_kinds)} pts", x, by + 22,
+                          self.small, DARK_GRAY)
+                cx, cy = x + 110, by
+                per_row = max(1, (iw - 110) // slot)
+                for k, g in enumerate(members):
+                    if k and k % per_row == 0:
+                        cx, cy = x + 110, cy + size + 30
+                    self.draw_card(g, by_name[g]["kind"], cx, cy, size)
+                    name = g if self.small.size(g)[0] <= slot - 4 else g[:10] + "..."
+                    self.text(name, cx + size // 2 - self.small.size(name)[0] // 2, cy + size + 4, self.small)
+                    cx += slot
+                by = cy + size + 30
+                pygame.draw.line(self.screen, LIGHT_GRAY, (x, by - 8), (x + iw, by - 8))
+            self.text(f"Total: {set_points(show)} pts", x, by, self.font)
+            content_h = by + 30 - (body.y + 12 - self.gm_scroll)
+        else:
+            size, slot_w, slot_h = 116, 150, 116 + 74 + (30 if pay else 0)
+            per_row = max(1, iw // slot_w)
+            for kind, title in (("rare", "RARE GOODS"), ("common", "COMMON GOODS")):
+                gs = [g for g in goods if g["kind"] == kind]
+                if not gs:
+                    continue
+                by = self.text(title, x, by, self.small, DARK_GRAY) + 6
+                for k, g in enumerate(gs):
+                    cx = x + (k % per_row) * slot_w
+                    cy = by + (k // per_row) * slot_h
+                    n = gm["chosen"].get(g["name"], 0)
+                    shown = (g["count"] - n or 1) if pay else g["count"]
+                    self.draw_stack(g, shown, cx, cy, size, (245, 158, 11) if n else None)
+                    ny = cy + size + 18
+                    nx = cx + size // 2
+                    if kind == "rare" and g["region"] is not None:
+                        pygame.draw.rect(self.screen, self.region_rgb(g["region"]),
+                                         (nx - self.small.size(g["name"])[0] // 2 - 13, ny + 1, 9, 9), border_radius=2)
+                    self.text(g["name"], nx - self.small.size(g["name"])[0] // 2, ny, self.small, max_w=slot_w - 8)
+                    sub = (g["city"] or "") + (f" · -{g['spend_cost']} pts" if pay and g["spend_cost"] else "")
+                    self.text(sub, nx - min(slot_w - 8, self.small.size(sub)[0]) // 2, ny + 15, self.small, DARK_GRAY,
+                              max_w=slot_w - 8)
+                    if pay:
+                        allowed = kind == "common" or rare_ok
+                        ky = ny + 34
+                        minus = pygame.Rect(nx - 52, ky, 28, 24)
+                        plus = pygame.Rect(nx + 4, ky, 28, 24)
+                        self.gm_button("-", minus, ("inc", g["name"], -1, g["count"]), enabled=n > 0)
+                        self.text(str(n), nx - 20 + (24 - self.font.size(str(n))[0]) // 2, ky + 5, self.font)
+                        self.gm_button("+", plus, ("inc", g["name"], 1, g["count"]), enabled=allowed and n < g["count"])
+                        self.text(f"/ {g['count']}", nx + 38, ky + 5, self.font, DARK_GRAY)
+                by += ((len(gs) + per_row - 1) // per_row) * slot_h + 8
+            content_h = by - (body.y + 12 - self.gm_scroll)
+        self.screen.set_clip(None)
+        self.gm_scroll_max = max(0, content_h - body.height + 12)
+        self.gm_scroll = max(0, min(self.gm_scroll, self.gm_scroll_max))
+        # clicks on buttons scrolled out of the body don't count
+        self.gm_buttons = [(r, w_) for r, w_ in self.gm_buttons
+                           if w_[0] != "inc" or body.contains(r)]
+        if self.gm_scroll_max:
+            self.text("(scroll for more)", box.right - 140, foot_y - 18, self.small, GRAY)
+        # footer
+        fy = foot_y + 12
+        if pay:
+            if gm["err"]:
+                self.text(gm["err"], x, fy + 7, self.font, (155, 44, 44), max_w=iw - 330)
+            acc = pygame.Rect(box.right - 18 - 150, fy, 150, 32)
+            can = pygame.Rect(acc.x - 10 - 130, fy, 130, 32)
+            self.gm_button("Cancel (Esc)", can, ("cancel",))
+            self.gm_button("Accept (Enter)", acc, ("accept",), primary=True)
+        else:
+            self.text("Click a player's row in the sidebar, or press V, to see goods.", x, fy + 8, self.small, DARK_GRAY)
+            ret = pygame.Rect(box.right - 18 - 140, fy, 140, 32)
+            self.gm_button("Return (Esc)", ret, ("return",), primary=True)
+
     def choice_prompt(self, c, moves):
         """What a goods choice decides (seats that choose their own goods), as lines."""
         at = "(" + ",".join(str(v) for v in c["hex"]) + ")"
+        if c["kind"] == "post_payment":
+            return [f"Pay one common good for the trading post at {at}.",
+                    "Choose it in the goods window."]
         if c["kind"] == "upgrade_payment":
             paid = f" ({c['paid']} of {c['cost']} paid)" if c["paid"] else ""
             return [f"Pay for the upgrade at {at}: one rare good, or {c['cost']} common goods{paid}.",
-                    "Each option shows the set points it would cost."]
+                    "Choose them in the goods window."]
         src = next((m["source"] for m in moves if m.get("source")), "center")
         lines = [f"Income from your {src} at {at}: choose the goods."]
         if c.get("left", 1) > 1:
@@ -1191,6 +1572,19 @@ class Client:
         dragging, last = False, None
         while True:
             for e in pygame.event.get():
+                if e.type == pygame.KEYDOWN and self.gm and not self.confirm_end:
+                    self.goods_key(e)                # the goods popup takes every key
+                    continue
+                if e.type == pygame.MOUSEWHEEL and self.gm:
+                    self.gm_scroll = max(0, min(self.gm_scroll_max, self.gm_scroll - e.y * 40))
+                    continue
+                if (e.type == pygame.KEYDOWN and e.key == pygame.K_v and not self.confirm_end
+                        and self.view):
+                    cur = self.view["current_seat"]  # the goods popup: the drawer's player, else yours
+                    mine = [s for s in self.conns if s is not None]
+                    self.open_goods(self.drawer if self.drawer is not None else cur if cur in mine
+                                    else mine[0] if mine else cur if cur is not None else 0)
+                    continue
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE and self.confirm_end:
                     self.confirm_end = False         # Esc closes the box, not the window
                     continue
