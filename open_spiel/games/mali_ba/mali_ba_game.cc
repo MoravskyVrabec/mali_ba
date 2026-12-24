@@ -441,7 +441,10 @@ namespace open_spiel
             
             // --- Rule Loading ---
             // rules_.declare_trade_route_is_free_action = get_effective_param("declare_trade_route_is_free_action", true);
-            rules_.mancala_post_requires_meeple = get_effective_param("mancala_post_requires_meeple", true);
+            // false (default): a post on a hex with no meeple costs one common good;
+            // true: a post needs a meeple. Default false keeps the behaviour of all
+            // training so far (until 2026-12-23 the setting was never checked).
+            rules_.mancala_post_requires_meeple = get_effective_param("mancala_post_requires_meeple", false);
 
             rules_.income_center_in_city_rare = get_effective_param("income_center_in_city_rare", 1);
             rules_.income_center_connected_common = get_effective_param("income_center_connected_common", 2);

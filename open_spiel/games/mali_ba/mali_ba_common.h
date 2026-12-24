@@ -544,7 +544,7 @@ namespace open_spiel
         {11, {11, "Ségou", "Mande/Bambara", "Millet", "Chiwara"}},
         {12, {12, "Sikasso", "Senoufo", "Brass jewelry", "Kora"}},
         {13, {13, "Tabou", "Kru", "Pepper", "Kru boat"}},
-        {14, {14, "Warri", "Idjo", "Palm Oil", "Coral necklace"}},
+        {14, {14, "Warri", "Idjo", "Palm oil", "Coral necklace"}},
         {15, {15, "Timbuktu", "Songhai", "Salt", "Gold crown"}} // ID 15 for Timbuktu
     };
     // Function to get the ID of a City from the map above

@@ -99,7 +99,7 @@ Culture \- City: rare good, common good
 * Mande \- Bambara/Segou: Chiwara (rare), Millet (common)   
 * Senoufo \- Sikasso: Kora (rare), Brass jewelry (common)   
 * Kru \- Tabou: Canoe (rare), Pepper (common)   
-* Idjo \- Warri: Coral necklace (rare), Palm Oil (common) 
+* Idjo \- Warri: Coral necklace (rare), Palm oil (common) 
 
 ### **Regional Divisions**
 

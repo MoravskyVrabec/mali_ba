@@ -364,7 +364,7 @@ city4 = Agadez,0,1,-1
 # Segou (Mande/Bambara) - Millet/Chiwara
 # Sikasso (Senoufo) - Brass jewelry/Kora
 # Tabou (Kru) - Pepper/Kru boat
-# Warri (Idjo) - Palm Oil/Coral necklace
+# Warri (Idjo) - Palm oil/Coral necklace
 # Timbuktu (Songhai) - Salt/Gold Coins
 
 # Note: 

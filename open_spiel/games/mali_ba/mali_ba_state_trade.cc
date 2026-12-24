@@ -136,7 +136,12 @@ bool Mali_BaState::CanPlaceTradingPostAt(const HexCoord& hex, PlayerColor player
         return true; // Has at least one meeple to support a trading post
     }
     
-    // 5. Check if player has resources to place a post without meeples
+    // 5. No meeple: a post needs one (mancala_post_requires_meeple = true), or it may be
+    //    paid for with one common good (false, the default and the rule in all training
+    //    so far; the setting was read but never checked until 2026-12-23).
+    if (rules.mancala_post_requires_meeple) {
+        return false;
+    }
     Player player_id = GetPlayerId(player);
     if (player_id >= 0 && player_id < common_goods_.size()) {
         int total_common = 0;

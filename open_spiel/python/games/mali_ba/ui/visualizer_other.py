@@ -861,7 +861,7 @@ class BoardVisualizerHelpers:
         Normalize income action strings to ensure consistent ordering using standardized format.
         
         Args:
-            action_string: String like "income Palm Oil:1,Salt:2|Gold:1"
+            action_string: String like "income Palm oil:1,Salt:2|Gold:1"
         
         Returns:
             Normalized string with goods sorted alphabetically within each category
@@ -1526,7 +1526,7 @@ class GoodsFormatter:
     
     @staticmethod
     def parse_goods_string(goods_str):
-        """Parse a goods string like 'Palm Oil:1,Salt:2' into a dictionary."""
+        """Parse a goods string like 'Palm oil:1,Salt:2' into a dictionary."""
         goods = {}
         if not goods_str:
             return goods
@@ -1551,7 +1551,7 @@ class GoodsFormatter:
     
     @staticmethod
     def format_goods_string(goods_dict):
-        """Format a goods dictionary into a string like 'Palm Oil:1,Salt:2'."""
+        """Format a goods dictionary into a string like 'Palm oil:1,Salt:2'."""
         if not goods_dict:
             return ""
         

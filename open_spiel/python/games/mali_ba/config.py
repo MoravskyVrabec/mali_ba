@@ -142,6 +142,6 @@ CITY_DATA = [
     (11, "Ségou", "Mande/Bambara", "Millet", "Chiwara"),
     (12, "Sikasso", "Senoufo", "Brass jewelry", "Kora"),
     (13, "Tabou", "Kru", "Pepper", "Kru boat"),
-    (14, "Warri", "Idjo", "Palm Oil", "Coral necklace"),
+    (14, "Warri", "Idjo", "Palm oil", "Coral necklace"),
     (15, "Timbuktu", "Songhai", "Salt", "Gold crown")
 ]
