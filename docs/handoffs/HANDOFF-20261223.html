@@ -1,0 +1,270 @@
+<title>Mali-Ba Card Art Handoff</title>
+<meta name="description" content="23 December 2026: goods card art, corrected names, the goods and payment popup, two engine changes, and the design discussion on ending the game and board pressure.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --ink: #1c2130;
+  --muted: #586073;
+  --rule: #dad8cf;
+  --accent: #2c3c8c;
+  --accent-soft: #e5e8f5;
+  --ochre: #9a5a0e;
+  --ochre-soft: #f6ead8;
+  --good: #2a7349;
+  --good-soft: #e1f0e6;
+  --bad: #a23626;
+  --code-bg: #eeede6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131a;
+    --surface: #191c26;
+    --ink: #e5e6eb;
+    --muted: #9aa0b1;
+    --rule: #2c3041;
+    --accent: #a5b4ff;
+    --accent-soft: #222949;
+    --ochre: #e3a54e;
+    --ochre-soft: #33281a;
+    --good: #72c695;
+    --good-soft: #1b3326;
+    --bad: #e7846f;
+    --code-bg: #20232f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131a;
+  --surface: #191c26;
+  --ink: #e5e6eb;
+  --muted: #9aa0b1;
+  --rule: #2c3041;
+  --accent: #a5b4ff;
+  --accent-soft: #222949;
+  --ochre: #e3a54e;
+  --ochre-soft: #33281a;
+  --good: #72c695;
+  --good-soft: #1b3326;
+  --bad: #e7846f;
+  --code-bg: #20232f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-inline: 16px;
+}
+main { max-width: 880px; margin: 0 auto; padding-block: 40px 80px; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; font-weight: 600; }
+h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.4rem; margin: 56px 0 14px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.08rem; margin: 30px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+code, .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; margin: 0 0 16px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.eyebrow { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.status {
+  background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--good);
+  border-radius: 6px; padding: 16px 18px; margin: 24px 0;
+}
+.status h3 { margin: 0 0 8px; }
+.status p:last-child, .status ul:last-child { margin-bottom: 0; }
+.note {
+  background: var(--ochre-soft); border-left: 4px solid var(--ochre); border-radius: 6px;
+  padding: 12px 16px; margin: 18px 0;
+}
+.note p:last-child { margin-bottom: 0; }
+nav.toc { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; }
+nav.toc ol { margin: 0; columns: 2; column-gap: 32px; }
+nav.toc li { margin-bottom: 4px; break-inside: avoid; }
+.table-wrap { overflow-x: auto; margin: 0 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; background: var(--surface); }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.03em; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hl td { background: var(--accent-soft); }
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--rule); }
+.timeline > li { position: relative; padding: 0 0 22px 22px; max-width: none; }
+.timeline > li::before {
+  content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--accent);
+}
+.timeline .when { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); }
+.timeline h3 { margin: 2px 0 6px; }
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.bad { background: var(--ochre-soft); color: var(--ochre); }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding: 14px 16px 6px 54px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; max-width: none; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: var(--surface); font-weight: 600; font-size: 0.85rem; display: grid; place-items: center;
+}
+.steps h3 { margin: 0 0 6px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 0.92rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 560px) {
+  nav.toc ol { columns: 1; }
+  h1 { font-size: 1.6rem; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 6px; }
+}
+</style>
+
+
+<main>
+  <div class="eyebrow">Mali-Ba · handoff · 23 December 2026</div>
+  <h1>Card art, the goods popup, and the game-design discussion</h1>
+  <p class="sub">Everything since <a href="HANDOFF-20261222.html">the 22 December handoff</a>: the goods card images, corrected names, the goods and payment popup in both clients, two engine changes, and the start of a design discussion about how the game ends and how meeples leave the board.</p>
+
+  <div class="status">
+    <h3>Where things stand (evening of 23 December)</h3>
+    <ul>
+      <li>All code is committed and pushed to <code>main</code> (latest <code>41d30ba</code>). Only this handoff is new.</li>
+      <li>The engine was rebuilt after today's changes. <code>check_post_meeple</code> and <code>play.test_payment</code> both passed on the new build.</li>
+      <li>All 30 goods cards exist (15 common, 15 rare), at 1254 × 1254, in <code>assets/</code>, which is kept out of git.</li>
+      <li>The design discussion reached point 2 of 6 (below). Nothing from it is built yet: decisions so far are recorded here, and the open questions are in <a href="#design">section 5</a>.</li>
+    </ul>
+  </div>
+
+  <nav class="toc"><ol>
+    <li><a href="#cards">Card art and asset names</a></li>
+    <li><a href="#engine">Engine changes</a></li>
+    <li><a href="#popup">The goods popup</a></li>
+    <li><a href="#learned">Things learned today</a></li>
+    <li><a href="#design">Design discussion</a></li>
+    <li><a href="#next">Next steps</a></li>
+    <li><a href="#commits">Commits</a></li>
+  </ol></nav>
+
+  <h2 id="cards">1. Card art and asset names</h2>
+  <ul>
+    <li><strong>Names corrected everywhere</strong> (engine, <code>config.py</code>, ini comments, docs, test, comments): Tuareg, Zarma (was Songhai-Zarma), Hausa (was Housa), Camels, Cassava/peanuts, Bronze bracelet, and Palm oil (was Palm Oil). Goods keep their alphabetical order, so network inputs are unchanged.</li>
+    <li><strong><code>assets/</code> is in <code>.gitignore</code></strong>: reference photos and card art stay out of git. Card files are named <code>Culture - Good.jpg</code>, with <code>_</code> for a <code>/</code> in the good's name (<code>Wolof - Cassava_peanuts.jpg</code>). Four files were renamed to match the lists (Cassava, Millet, Wedding blanket, Silver headdress).</li>
+    <li><strong>Prompts:</strong> <code>docs/design/CARD_ART_PROMPTS.md</code> holds the style blocks (common: plain watercolour; rare: the same plus a cast-gold bead border about 22 px wide, about 20 px in from each edge) and a subject line per good.</li>
+    <li><strong>The cards:</strong> the 25 missing cards were made with Gemini (nano banana). The four original commons were 992 × 1056; <code>assets/pad_cards.py</code> enlarged them to 1178 × 1254 and padded each side with 38 px of the card's own paper texture. The 24 new cards that came out at 2048 × 2048 were scaled down to 1254. All originals are backed up in <code>assets/not used/</code> as <code>… (original WxH).jpg</code>.</li>
+    <li>The rare borders match across all 15 cards within 2–3 px. The Gemini sparkle mark is faint on the commons (bottom right).</li>
+    <li>Three cards differ from their prompts but were kept on purpose, because they look like real examples: the Kru boat (has an outrigger and sail), the incense burner (a three-legged censer; the Arabic on it is real, a stylised <em>lā ilāha illā llāh</em>) and the Dogon mask (not the kanaga shape).</li>
+  </ul>
+
+  <h2 id="engine">2. Engine changes (rebuilt; checks pass)</h2>
+  <ul>
+    <li><strong>Palm oil</strong> rename (see above).</li>
+    <li><strong><code>mancala_post_requires_meeple</code> now works.</strong> It was read but never checked. <code>false</code> (the new built-in default, and now in <code>mali_ba.ini</code>): a post at the end of a mancala on a hex with no meeple is allowed and costs one common good, exactly as in all training so far. <code>true</code>: a post needs a meeple. The check is in <code>CanPlaceTradingPostAt</code> (<code>mali_ba_state_trade.cc</code>).</li>
+    <li><strong>Check:</strong> <code>python -m mali_ba.check_post_meeple --games 30</code> plays random games with the setting off and on, and checks the Palm oil rename. Passed on the new build.</li>
+  </ul>
+
+  <h2 id="popup">3. The goods popup (web and pygame)</h2>
+  <p>One popup with two uses, in both clients, tested headlessly in both.</p>
+  <ul>
+    <li><strong>Viewing goods:</strong> V, or the goods drawer's <em>Cards (V)</em> button. Each good is a stack of cards with a count badge; the top card shows its picture. A tab per player. Return or Esc closes it.</li>
+    <li><strong>Show sets (S):</strong> one row per set, as scoring counts them, with each set's points and the total.</li>
+    <li><strong>Paying</strong> (humans only; bots pay as before): opens by itself for an upgrade (one rare good, or the common goods still owed) or for a post on a hex with no meeple (one common good). Each good has a <code>− n + / held</code> counter; the header shows the set points before and after. Accept (Enter) checks the choice and sends it; Cancel (Esc) takes back the upgrade or post, putting the game back to just before that move.</li>
+    <li><strong>Server and session:</strong> new WebSocket messages <code>pay</code> (<code>{"goods": {...}}</code>, checked in full on a copy before anything is applied) and <code>cancel_payment</code>; <code>view.choice</code> has a new kind <code>post_payment</code> and a <code>can_cancel</code> flag. <code>GET /api/card/{good}?size=</code> serves the card images (128, 256 or 512 px) from <code>assets/</code> (<code>--cards_dir</code> to point elsewhere); <code>board_config.card_urls</code> lists them. A good without a picture gets a plain card with its name.</li>
+    <li><strong>Test:</strong> <code>python -m mali_ba.play.test_payment --games 20</code> (1105 upgrade payments, 199 post payments, 651 cancels, 5462 wrong payments refused with nothing changed).</li>
+    <li><strong>Smaller client changes:</strong> upgrades are also listed as sidebar buttons (hovering one outlines its hex); in the goods drawer, a single set's points are no longer repeated (<em>5 kinds 19 pts</em>), several sets show each group's subtotal in parentheses (<em>5 kinds (19) · 2 kinds ×2 (6) = 25 pts</em>), and the end text reads <em>"The end of the game would be triggered if a player with at least 2 routes holds rare goods from 5 regions."</em></li>
+    <li><code>docs/design/GAME_SERVER_PROTOCOL.md</code> documents all of it.</li>
+  </ul>
+
+  <h2 id="learned">4. Things learned today</h2>
+  <ul>
+    <li><strong>The winner is always decided by points.</strong> A met end condition (rare goods from 5 regions, Timbuktu to the coast) only ends the game; <code>Returns()</code> gives the win to the score leader, and scoring gives the player who ended it no bonus. The design document's "points decide only about 3% of games" really means 97% of games end on a condition; the player who ends it is usually already ahead (81–92%).</li>
+    <li><strong>Upgrades are hex moves.</strong> On a hex that also has your token, the highlight looks like a mancala start; the upgrade is in the hex's menu (and now also in the sidebar).</li>
+    <li><strong>Start the server from the top of the open_spiel tree.</strong> <code>PYTHONPATH=build/python:…</code> is relative; from a subfolder Python loads another <code>pyspiel</code> without <code>mali_ba</code> (<em>"module 'pyspiel' has no attribute 'mali_ba'"</em>).</li>
+    <li>Claude artifacts open in a browser (claude.ai), not inside VS Code.</li>
+  </ul>
+
+  <h2 id="design">5. Design discussion: ending the game and board pressure</h2>
+  <p>Starting point: the Claude document <em>"Mali-ba: trade routes and board pressure"</em> (19 October 2026, shared today as a PDF). Its findings, from D040–D042 self-play: routes are sets of centers, not paths; route counts run high (up to 34 for one player); the board barely drains (219 of 246 meeples left at a typical end, about 12–15 removed per 100 moves); and the player who ends the game is almost always already ahead. It proposed a meeple clock, turning the instant wins into bonuses, a route cap, and two network ideas (one network, or 3–4 networks per player).</p>
+  <div class="note"><p><strong>Caveat on its numbers:</strong> they predate the 9-hex coast, the rebalanced regions, the (n−1) centers fix and the income-block fix inside bot search. Re-measure under current rules before relying on them, especially the Timbuktu-to-coast figures.</p></div>
+  <p>Claude's initial thoughts were six points; they are being discussed one at a time.</p>
+
+  <h3>Point 1: the end of the game <span class="tag good">decided</span></h3>
+  <ul>
+    <li><strong>Flatten set scoring</strong>, with two independent ini switches, both off by default:
+      <ul>
+        <li><code>set_max_kinds</code> (try 8; 0 = off), meaning (b): a set holds at most that many kinds and the rest start the next set (11 kinds → a set of 8 (60) + a set of 3 (6) = 66, against 110 today).</li>
+        <li><code>sets_scored</code> (try 2; 0 = all): only the best N sets score.</li>
+      </ul>
+    </li>
+    <li><strong>Triggers instead of instant ends:</strong> <code>end_game_finish_round = true</code> (exists): a met condition starts the final round and points decide. Note: the round is finished so everyone has had the same number of turns, so it is not "everyone else gets one more turn".</li>
+    <li><strong>Trigger bonus:</strong> new <code>end_game_trigger_bonus</code>, kept possible but set to 0 in the ini.</li>
+    <li><strong>No meeple clock</strong> for now. Without it, a trigger plus the final round still ends games, and the move cap remains the last resort.</li>
+    <li>When built, the two set switches must also go into the clients' set scoring (<code>play/goods.py</code> and the web popup's <code>setPoints</code>) and their test, so drawer, sets view and payment costs match the engine. Turning the switches on needs a fine-tuning run; <code>replay_games.py</code> can first rescore old games under each setting.</li>
+  </ul>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Example: 11 kinds, two of each, plus 3 Salt</th><th class="n">Points</th></tr></thead>
+    <tbody>
+      <tr><td>Today</td><td class="n">221</td></tr>
+      <tr><td>Cap (b) at 8</td><td class="n">133</td></tr>
+      <tr><td>Best two sets</td><td class="n">220</td></tr>
+      <tr class="hl"><td>Both</td><td class="n">120</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Point 2: board pressure <span class="tag bad">open: needs thought</span></h3>
+  <p>No meeple clock. Rob wants creative but easy-to-understand ways to remove meeples, with one story: <em>people leave home to become traders</em> (posts already take one meeple from their hex). Ideas so far:</p>
+  <ul>
+    <li><strong>Upgrades take X meeples</strong> from the hex or its neighbours (Rob's idea). About 15 upgrades a game, so X = 3 adds about 30 removals.</li>
+    <li><strong>Route declarations take X meeples</strong> from the route's centers or their neighbours (Rob's idea). The biggest lever: at 2 extra per center, about 10 routes add about 60. It also gives route spam a cost that falls mostly on the declarer (shorter mancala moves and costlier posts near their own centers), so it might replace a route cap.</li>
+    <li><strong>Income needs a caravan</strong>: each paying center takes a meeple from its hex or a neighbour; none nearby, no income from that center.</li>
+    <li><strong>Migration to cities</strong>: a mancala move that ends in a city removes one meeple there.</li>
+    <li><strong>Meeples become something</strong> (bigger change): removed meeples go to the player's board and can be spent (for example 2 instead of a common good for a post), or score by colour. Makes removal desirable; gives meeple colours a use.</li>
+  </ul>
+  <p>Rough target: about 80–120 of 246 removed by a typical end (today about 27), so roughly 3–5 times today's drain. The aim is not to run the board out but to make space contested by mid-game.</p>
+  <p><strong>Open questions for Rob:</strong></p>
+  <ol>
+    <li>Who picks the meeples: the player ("remove 2 from this hex or its neighbours", natural at the table and adds interaction; one AI decision per meeple), or a fixed order (simpler for the AI, fiddly at the table, no interaction)? Claude leans to the player's choice.</li>
+    <li>Which removal rules, and what values of X?</li>
+    <li>Should Claude estimate the drain first? <code>replay_games.py</code> can count upgrades, route declarations, center incomes and city endings in logged games and show how many meeples each rule would remove at a few values of X (an estimate: play would change under the new rules).</li>
+  </ol>
+
+  <h3>Points 3–6 <span class="tag bad">not yet discussed</span></h3>
+  <ol start="3">
+    <li><strong>Routes: cap what scores, not what's declared</strong> (score only each player's best 3–4 routes), unless the route meeple removal above already fixes route spam.</li>
+    <li><strong>The 3–4 networks idea</strong>: the best long-term design (center shapes solve the physical display; sprinter versus builder), but it changes income, both win conditions, scoring and network inputs at once, so do it last, after the triggers and set scoring are stable.</li>
+    <li><strong>Re-measure the October numbers</strong> under the current rules (win types, game length, leader's margin).</li>
+    <li><strong>The clients draw routes as paths</strong> (a line through the centers in order). If routes stay sets of centers, shape badges on the centers would match the rules and preview the physical markers.</li>
+  </ol>
+  <p>Also suggested: play a few human games now with <code>--rule end_game_finish_round=true</code> (no rebuild or training needed; the bots won't play to it well, but it shows how a final round feels).</p>
+
+  <h2 id="next">6. Next steps</h2>
+  <ol class="steps">
+    <li><h3>Finish the design discussion</h3><p>Answer the point 2 questions above, then go through points 3–6.</p></li>
+    <li><h3>Build the agreed ini switches</h3><p><code>set_max_kinds</code>, <code>sets_scored</code> and <code>end_game_trigger_bonus</code> in the engine (off / 0 by default), plus matching client scoring and a check script; then whatever point 2 settles on. Claude edits; Rob builds.</p></li>
+    <li><h3>Measure before training</h3><p>Rescore logged games under the new set scoring, estimate meeple drain under the removal rules, and re-measure under current rules.</p></li>
+    <li><h3>A new training series</h3><p>Already due for the coast, regions and centers changes (22 December handoff), and the first with the bot income block really enforced in search. Fold in the agreed rule switches.</p></li>
+    <li><h3>Rules document</h3><p>Still to update (TODO.md): Akan Kente cloth, Kru boat, the Timbuktu line, the end conditions, regions and coast, and now the post-payment rule and any of the above.</p></li>
+  </ol>
+
+  <h2 id="commits">7. Commits (mali_ba, main)</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Commit</th><th>Date</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td><code>41d30ba</code></td><td>12-23</td><td>Goods popup: goods as cards, sets view, and choosing payments (also sidebar upgrade buttons, drawer wording, <code>pay</code> / <code>cancel_payment</code>, card images, <code>test_payment.py</code>)</td></tr>
+      <tr><td><code>e0bd2e2</code></td><td>12-23</td><td>Engine: honour <code>mancala_post_requires_meeple</code>; rename Palm Oil to Palm oil</td></tr>
+      <tr><td><code>83f6545</code></td><td>12-23</td><td>Correct culture and goods names; card art prompts; ignore <code>assets/</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <footer>Prepared 23 December 2026. Continues <a href="HANDOFF-20261222.html">HANDOFF-20261222</a>. TODO.md holds the running to-do list.</footer>
+</main>
