@@ -143,6 +143,24 @@ different regions" (`end_game_cond_rare_good_each_region = true`,
 `end_game_cond_rare_good_num_regions = 5`, `end_game_cond_num_rare_goods = -1`),
 which the user prefers. Update the rules document to match.
 
+## Rules document: bring it up to date with the engine (added 2026-12-23)
+
+`docs/rules/Mali-ba rules (Mancala-style game)-0.8.md` lags behind the game. Update it
+(a new version number, 0.9?) so a human player can learn the game from it:
+- **Goods list** ("Culture - City: rare good, common good"): Akan's common good says
+  "Gold" (the engine: Kente cloth); Kru's rare good says "Canoe" (the engine: Kru boat);
+  the Songhai - Timbuktu line (Gold crown, Salt) is missing. The 2026-12-23 name fixes
+  (Tuareg, Zarma, Hausa, Camels, Cassava/peanuts, Bronze bracelet) are already in it.
+- **Game end:** the rare-goods condition (section above: a rare good from 5 regions,
+  not five different rare goods), and call them end-game conditions, as the engine now
+  does.
+- **Board:** the regions were rebalanced and the coast trimmed to 9 hexes on 2026-12-22
+  (HANDOFF-20261222 section 3); describe or draw the new regions and coast.
+- **Check** the trading-centers text against the engine (now right: posts unlimited,
+  at most n-1 centers on a non-city hex, cities exempt) and anything else that changed
+  since 0.8, such as the starting goods by seat and serpentine token placement.
+- Keep out what is not a game rule: the bots' income block is a training aid.
+
 ## Get the policy learning (added 2026-10-08)
 
 **Status 2026-10-19: largely achieved.** Since uct_c 1.0 -> 0.5, policy-target pruning,

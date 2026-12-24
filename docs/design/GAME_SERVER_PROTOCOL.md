@@ -178,7 +178,7 @@ highest `seq`, not the longest history: a restarted turn makes the history short
               "kind": "place_token", "label": "Place a token on (3,2,-5)", "hex": [3, 2, -5],
               "t": 1792371002.3}, ...],
  "result": null,
- "goods": ["Casava/peanut", ...],
+ "goods": ["Cassava/peanuts", ...],
  "players": [{"seat": 0, "total": 9, "kinds": 6, "set_points": 44,
               "sets": [{"size": 6, "points": 30}, {"size": 2, "points": 3}, ...],
               "goods": [{"name": "Kora", "kind": "rare", "count": 1, "city": "Sikasso",

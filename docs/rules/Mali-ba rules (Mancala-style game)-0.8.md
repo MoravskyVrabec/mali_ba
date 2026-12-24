@@ -89,12 +89,12 @@ Culture \- City: rare good, common good
 * Tuareg \- Agadez: Silver cross (rare), Iron work (common)   
 * Dogon \- Bandiagara: Dogon Mask (rare), Onions \- tobacco (common)   
 * Fulani \- Dinguiraye: Wedding blanket (rare), Cattle (common)   
-* Songhai/Zarma \- Dosso: Silver headdress (rare), Cotton (common)   
+* Zarma \- Dosso: Silver headdress (rare), Cotton (common)   
 * Akan \- Hemang: Gold weight (rare), Gold (common)   
-* Housa \- Katsina: Holy book (rare), Kola nuts (common)   
-* Wolof \- Linguère: Gold necklace (rare), Casava/peanut (common)   
+* Hausa \- Katsina: Holy book (rare), Kola nuts (common)   
+* Wolof \- Linguère: Gold necklace (rare), Cassava/peanuts (common)   
 * Dagbani/Mossi \- Ouagadougou: Bronze bracelet (rare), Horses (common)   
-* Arab \- Oudane: Bronze incense burner (rare), Camel (common)   
+* Arab \- Oudane: Bronze incense burner (rare), Camels (common)   
 * Yoruba \- Oyo: Ivory bracelet (rare), Ivory (common)   
 * Mande \- Bambara/Segou: Chiwara (rare), Millet (common)   
 * Senoufo \- Sikasso: Kora (rare), Brass jewelry (common)   
@@ -129,8 +129,8 @@ The board is divided into geographical regions:
 | 1 | 3 | 6 | 11 | 19 | 30 | 45 | 60 | 75 | 90 | 110 | \+20pts |
 
   * Example: Modibo has the following resources at the end of the game:  
-    Camel (3), Cattle (3), Pepper (2), Kora (2), Chiwara (1), and Gold Crown (1).  
-  * Looking at these, we see that Modibo has three sets of unique resources: Set 1 is Camel, Cattle, Pepper , Kora, Chiwara, and Gold Crown. This is six unique resources and so is worth 30 points. Set 2 is  Camel, Cattle, Pepper , and Kora. This is four unique resources, worth 11 points. Set 3 is Camel and Cattle, two unique resources worth 3 points.  
+    Camels (3), Cattle (3), Pepper (2), Kora (2), Chiwara (1), and Gold Crown (1).  
+  * Looking at these, we see that Modibo has three sets of unique resources: Set 1 is Camels, Cattle, Pepper , Kora, Chiwara, and Gold Crown. This is six unique resources and so is worth 30 points. Set 2 is Camels, Cattle, Pepper , and Kora. This is four unique resources, worth 11 points. Set 3 is Camels and Cattle, two unique resources worth 3 points.  
 * Points for how many geographical areas each trade route crosses. Points for a route that traverses this many geographical regions are as follows:
 
 | 1 | 2 | 3 | 4 | 5 | 6 |

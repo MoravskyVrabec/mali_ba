@@ -26,3 +26,6 @@ open_spiel/python/games/mali_ba/seat_tests/
 
 # Editor workspace files
 *.code-workspace
+
+# Image assets: reference photos and card art, kept out of git (2026-12-23)
+assets/

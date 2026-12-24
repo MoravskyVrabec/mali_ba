@@ -402,7 +402,7 @@ namespace open_spiel
                 // Total (P1) = 40 + 44 = 84 pts
                 test.mali_ba_state->TestOnly_SetTradePost({0, 4, -4}, p1_color, TradePostType::kCenter); // Center for goods
                 test.mali_ba_state->TestOnly_SetCommonGood(p1, "Cattle", 3);
-                test.mali_ba_state->TestOnly_SetCommonGood(p1, "Camel", 3);
+                test.mali_ba_state->TestOnly_SetCommonGood(p1, "Camels", 3);
                 test.mali_ba_state->TestOnly_SetCommonGood(p1, "Pepper", 2);
                 test.mali_ba_state->TestOnly_SetCommonGood(p1, "Kora", 2);
                 test.mali_ba_state->TestOnly_SetCommonGood(p1, "Chiwara", 1);

@@ -354,12 +354,12 @@ city4 = Agadez,0,1,-1
 # Agadez (Tuareg) - Iron work/Silver cross
 # Bandiagara (Dogon) - Onions/tobacco/Dogon Mask
 # Dinguiraye (Fulani) - Cattle/Wedding blanket
-# Dosso (Songhai-Zarma) - Cotton/Silver headdress
+# Dosso (Zarma) - Cotton/Silver headdress
 # Hemang (Akan) - Kente cloth/Gold weight
-# Katsina (Housa) - Kola nuts/Holy book
-# Linguère (Wolof) - Casava/peanut/Gold necklace
+# Katsina (Hausa) - Kola nuts/Holy book
+# Linguère (Wolof) - Cassava/peanuts/Gold necklace
 # Ouagadougou (Dagbani-Mossi) - Horses/Bronze bracelet
-# Oudane (Arab) - Camel/Bronze incense burner
+# Oudane (Arab) - Camels/Bronze incense burner
 # Oyo (Yoruba) - Ivory/Ivory bracelet
 # Segou (Mande/Bambara) - Millet/Chiwara
 # Sikasso (Senoufo) - Brass jewelry/Kora

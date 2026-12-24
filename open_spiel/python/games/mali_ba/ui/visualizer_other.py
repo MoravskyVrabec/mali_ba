@@ -745,7 +745,7 @@ class BoardVisualizerHelpers:
 
     def _create_income_display_text(self, action_string):
         """Convert income action string to user-friendly display text."""
-        # Parse action string like "income Camel:3,Horses:1|"
+        # Parse action string like "income Camels:3,Horses:1|"
         if not action_string.startswith("income "):
             return action_string
         
