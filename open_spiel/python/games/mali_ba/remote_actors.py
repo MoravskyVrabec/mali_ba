@@ -51,7 +51,7 @@ _LOG_FILTER_SUBSTRINGS = [
 
 
 # Watchdog (see --watchdog_minutes). The env var counts restarts across os.execv.
-_WATCHDOG_ENV = 'MALIBA_REMOTE_WATCHDOG_RESTARTS'
+_WATCHDOG_ENV = 'MALI_BA_REMOTE_WATCHDOG_RESTARTS'
 _WATCHDOG_POLL_S = 120          # how often to ask the trainer
 _WATCHDOG_MAX_FAILURES = 5      # consecutive unanswered checks (~10 min) before restarting
 _RECONNECT_WINDOW_S = 30 * 60   # after a restart, keep retrying the connection this long

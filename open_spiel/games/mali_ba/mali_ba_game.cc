@@ -388,6 +388,19 @@ namespace open_spiel
 
             // --- Initialization logic uses the defined lambda ---
             num_players_ = get_effective_param("NumPlayers", get_effective_param("players", 3));
+            // max_players: the most players the rules support (0.8D: 3); NumPlayers is
+            // this game's count (the default, and what training uses). The engine itself
+            // supports 2 to 5 (kGameType).
+            {
+                const int max_players = get_effective_param("max_players", kGameType.max_num_players);
+                if (num_players_ < kGameType.min_num_players || num_players_ > max_players ||
+                    num_players_ > kGameType.max_num_players) {
+                    SpielFatalError(absl::StrCat("Mali_BaGame: NumPlayers = ", num_players_,
+                                                 ", but the rules allow ", kGameType.min_num_players,
+                                                 " to ", std::min(max_players, kGameType.max_num_players),
+                                                 " players (max_players in the ini)"));
+                }
+            }
             grid_radius_ = get_effective_param("grid_radius", 5);
             tokens_per_player_ = get_effective_param("tokens_per_player", 3);
             LoggingEnabled_ = get_effective_param("LoggingEnabled", get_effective_param("LoggingEnabled", true));
@@ -395,7 +408,11 @@ namespace open_spiel
             enable_move_logging_ = get_effective_param("enable_move_logging_", get_effective_param("enable_move_logging", false));
             int seed_val = get_effective_param("RngSeed", get_effective_param("rng_seed", -1));
             prune_moves_for_ai_ = get_effective_param("prune_moves_for_ai", get_effective_param("prune_moves_for_ai", true));
-            std::string player_types_str = get_effective_param("player_types", std::string("ai,ai,ai"));
+            // Default: "ai" for every player (it used to be "ai,ai,ai", which broke games
+            // that are not 3-player).
+            std::string default_player_types = "ai";
+            for (int p = 1; p < num_players_; ++p) default_player_types += ",ai";
+            std::string player_types_str = get_effective_param("player_types", default_player_types);
             player_types_ = ParsePlayerTypes(player_types_str, num_players_);
 
             rng_seed_ = (seed_val == -1)
@@ -458,9 +475,16 @@ namespace open_spiel
             rules_.remove_meeple_on_trade_route = get_effective_param("remove_meeple_on_trade_route", true);
             rules_.city_free_upgrade = get_effective_param("city_free_upgrade", false);
             rules_.posts_per_player = get_effective_param("posts_per_player", 6);
+            rules_.centers_per_player = get_effective_param("centers_per_player", kUnlimitedCenters);
             rules_.free_action_trade_routes = get_effective_param("free_action_trade_routes", true);
             rules_.non_city_center_limit_divisor = get_effective_param("non_city_center_limit_divisor", 1);
             rules_.min_hexes_for_trade_route = get_effective_param("min_hexes_for_trade_route", 3);
+            {
+                // -1 = no limit (kMaxHexes: more than any player can own).
+                const int most = get_effective_param("max_centers_per_route", 5);
+                rules_.max_centers_per_route =
+                    most < 0 ? kMaxHexes : std::max(rules_.min_hexes_for_trade_route, most);
+            }
             rules_.max_shared_centers_between_routes = get_effective_param("max_shared_centers_between_routes", 2);
 
             rules_.end_game_cond_num_routes = get_effective_param("end_game_cond_num_routes", -1);
@@ -488,6 +512,7 @@ namespace open_spiel
             rules_.end_game_finish_round = get_effective_param("end_game_finish_round", false);
             rules_.main_play_start_seat = get_effective_param("main_play_start_seat", 0);
             rules_.block_consecutive_income = get_effective_param("block_consecutive_income", true);
+            rules_.end_at_max_play_moves = get_effective_param("end_at_max_play_moves", true);
             if (rules_.main_play_start_seat < 0 || rules_.main_play_start_seat >= num_players_) {
                 SpielFatalError(absl::StrCat("main_play_start_seat = ", rules_.main_play_start_seat,
                                              " but seats run from 0 to ", num_players_ - 1));
@@ -499,6 +524,13 @@ namespace open_spiel
             // Scoring rules with defaults
             rules_.score_longest_routes = ParseIntVector(get_effective_param("score_longest_routes", std::string("11,7,4")));
             rules_.score_region_control = ParseIntVector(get_effective_param("score_region_control", std::string("11,7,4")));
+            {
+                const std::string ties = get_effective_param("rank_tie_scoring", std::string("full"));
+                if (ties != "full" && ties != "share") {
+                    SpielFatalError(absl::StrCat("rank_tie_scoring = ", ties, ": must be full or share"));
+                }
+                rules_.rank_ties_share = (ties == "share");
+            }
 
             LOG_DEBUG("Mali_BaGame: Rules fully loaded from INI / defaults.");
             LOG_DEBUG("Mali_BaGame: Rules loaded:");

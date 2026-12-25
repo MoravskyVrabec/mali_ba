@@ -29,8 +29,8 @@ done
 if grep -q 'mali_ba/mali_ba_common\.cc' "$GAMES_CMAKE"; then
   echo "[1/3] games/CMakeLists.txt already lists mali_ba sources -- skipping"
 else
-  MALIBA_SOURCES_TMP="$(mktemp)"
-  cat > "$MALIBA_SOURCES_TMP" <<'EOF'
+  MALI_BA_SOURCES_TMP="$(mktemp)"
+  cat > "$MALI_BA_SOURCES_TMP" <<'EOF'
 # Begin Mali-ba specific
   mali_ba/mali_ba_common.cc
   mali_ba/mali_ba_game.cc
@@ -49,8 +49,8 @@ else
   mali_ba/mali_ba_observer.h
 # End Mali-ba specific
 EOF
-  sed -i "1r $MALIBA_SOURCES_TMP" "$GAMES_CMAKE"
-  rm -f "$MALIBA_SOURCES_TMP"
+  sed -i "1r $MALI_BA_SOURCES_TMP" "$GAMES_CMAKE"
+  rm -f "$MALI_BA_SOURCES_TMP"
   cat >> "$GAMES_CMAKE" <<'EOF'
 
 # Begin Mali-ba specific

@@ -137,6 +137,8 @@ reports seat-adjusted win rates by placement feature.
 
 ## Rules document: rare-goods end condition (added 2026-10-07)
 
+**Done 2026-12-25:** rules 0.8D (`docs/rules/`) matches the engine; earlier versions are in `docs/rules/archive/`.
+
 The rules document's Game End section (2a) says the end triggers when a player has
 "five different rare goods". The code and training runs use "a rare good from five
 different regions" (`end_game_cond_rare_good_each_region = true`,
@@ -144,6 +146,8 @@ different regions" (`end_game_cond_rare_good_each_region = true`,
 which the user prefers. Update the rules document to match.
 
 ## Rules document: bring it up to date with the engine (added 2026-12-23)
+
+**Done 2026-12-25:** rules 0.8D (`docs/rules/`) matches the engine; earlier versions are in `docs/rules/archive/`.
 
 `docs/rules/Mali-ba rules (Mancala-style game)-0.8.md` lags behind the game. Update it
 (a new version number, 0.9?) so a human player can learn the game from it:

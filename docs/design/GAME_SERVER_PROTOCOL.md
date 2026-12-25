@@ -64,9 +64,13 @@ All bodies are JSON. Errors return a 4xx status with `{"detail": "..."}`.
 `GET /api/info` returns:
 ```json
 {"protocol": 2, "default_sims": 300, "max_sims": 1600, "num_seats": 3,
- "config_file": "play_mali_ba.ini", "rules": {"block_consecutive_income": "false"},
+ "min_players": 2, "max_players": 3, "config_file": "play_mali_ba.ini", "rules": {"block_consecutive_income": "false"},
  "client_version": "7d65d11413ed"}
 ```
+
+`num_seats` is the ini's `NumPlayers`: the default player count, and the count the
+network bots were trained for. A game may have `min_players` (2) to `max_players` (the
+ini's `max_players`) seats.
 
 `client_version` fingerprints the web client's files (play/web/, not vendor/). The page
 served at `/` carries the version it was served with; the web client reloads itself when
@@ -120,6 +124,12 @@ indexes into `meeple_colors`, and a trade post's `type` is a key of `post_types`
 - `seed` (optional) fixes the board layout and token draws.
 - `bot_delay` sets the minimum seconds between bot moves (0 to 10), so people can follow
   an all-bot game.
+- The number of seats is the game's player count: `min_players` to `max_players` from
+  `/api/info`, or 400. Network seats are allowed only when it equals `num_seats`, since a
+  network's input has planes per player and reads only games with the player count it
+  was trained for (400 otherwise). Heuristic and human seats work at any count. The
+  server loads other counts from a copy of the ini with `NumPlayers` (and `player_types`)
+  changed, written next to `play_mali_ba.ini`.
 
 It returns the game summary (see `GET /api/games`). Creating a game with a model that
 isn't loaded yet takes a few seconds.
@@ -210,7 +220,7 @@ highest `seq`, not the longest history: a restarted turn makes the history short
   and their points (the engine's set scoring, common and rare goods together);
   `spend_cost`, the set points that spending one of that good would lose now; rare-good
   regions against the end condition (`needed` is `null` when that condition is off); and
-  active routes against `end_game_req_numroutes`.
+  active routes against `end_game_req_num_routes`.
 - `history` holds every decision so far (the clients' recent-moves boxes scroll back
   through it). A restarted turn's decisions are removed from it.
 - `turn` is set during a human's turn (otherwise `null`): `moves` made so far this turn,

@@ -63,7 +63,9 @@ def read_rules(config_file):
             return default
     each_region = get("end_game_cond_rare_good_each_region", "false").lower() == "true"
     return {"regions_needed": int(get("end_game_cond_rare_good_num_regions", "5")) if each_region else None,
-            "routes_needed": int(get("end_game_req_numroutes", "0"))}
+            # The engine reads end_game_req_num_routes (default 2); ini files before
+            # 2026-12-25 misspelled it end_game_req_numroutes, which the engine ignored.
+            "routes_needed": int(get("end_game_req_num_routes", "2"))}
 
 
 def regions_from_ini(config_file):

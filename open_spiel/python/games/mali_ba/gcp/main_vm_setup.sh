@@ -9,13 +9,13 @@
 # Usage: ./main_vm_setup.sh [path-to-mali_ba-repo] [path-for-open_spiel-clone]
 set -euo pipefail
 
-MALIBA_REPO="${1:-$HOME/mali_ba}"
+MALI_BA_REPO="${1:-$HOME/mali_ba}"
 OPENSPIEL="${2:-$HOME/open_spiel}"
 CONDA_ENV=mali_ba
 PYTHON_VERSION=3.11
-GAME_DIR="$MALIBA_REPO/open_spiel/python/games/mali_ba"
+GAME_DIR="$MALI_BA_REPO/open_spiel/python/games/mali_ba"
 
-[ -d "$MALIBA_REPO" ] || { echo "ERROR: mali_ba repo not found at $MALIBA_REPO -- run push_code.sh first" >&2; exit 1; }
+[ -d "$MALI_BA_REPO" ] || { echo "ERROR: mali_ba repo not found at $MALI_BA_REPO -- run push_code.sh first" >&2; exit 1; }
 
 echo "=== [1/9] Installing system build dependencies ==="
 sudo apt-get update -qq
@@ -89,9 +89,9 @@ echo "=== [7/9] Bootstrapping OpenSpiel third-party dependencies (install.sh) ==
 )
 
 echo "=== [8/9] Symlinking mali_ba code into the OpenSpiel clone ==="
-ln -sf  "$MALIBA_REPO/open_spiel/python/pybind11/games_mali_ba.cc" "$OPENSPIEL/open_spiel/python/pybind11/games_mali_ba.cc"
-ln -sf  "$MALIBA_REPO/open_spiel/python/pybind11/games_mali_ba.h"  "$OPENSPIEL/open_spiel/python/pybind11/games_mali_ba.h"
-ln -sfn "$MALIBA_REPO/open_spiel/games/mali_ba"                    "$OPENSPIEL/open_spiel/games/mali_ba"
+ln -sf  "$MALI_BA_REPO/open_spiel/python/pybind11/games_mali_ba.cc" "$OPENSPIEL/open_spiel/python/pybind11/games_mali_ba.cc"
+ln -sf  "$MALI_BA_REPO/open_spiel/python/pybind11/games_mali_ba.h"  "$OPENSPIEL/open_spiel/python/pybind11/games_mali_ba.h"
+ln -sfn "$MALI_BA_REPO/open_spiel/games/mali_ba"                    "$OPENSPIEL/open_spiel/games/mali_ba"
 ln -sfn "$GAME_DIR"                                                "$OPENSPIEL/open_spiel/python/games/mali_ba"
 
 echo "=== [9/9] Building pyspiel (first build takes a while) ==="

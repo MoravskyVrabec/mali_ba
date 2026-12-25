@@ -141,7 +141,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
     <ul>
       <li>No code has changed since the 23 December handoff. All code is committed and pushed (latest <code>04e4f6c</code>). Only this handoff is new.</li>
       <li>The design discussion settled points 1 (end of game), 2 (meeple removal) and 3 (a route cap). Points 4 and 5 were not discussed. Point 6 is mostly answered by the route shapes (<a href="#later">section 5</a>).</li>
-      <li>Next: the rules document for today's code (0.9D), then the 0.9E01 document, then code, then E-series training (<a href="#plan">section 6</a>).</li>
+      <li>Next: rules document 0.8D for today's code (the last commit of the D series), then the 0.9E01 document, then code, then E-series training (<a href="#plan">section 6</a>).</li>
     </ul>
   </div>
 
@@ -253,13 +253,13 @@ allow_route_extension = true</code></pre>
   <h2 id="plan">6. The plan: rules versions, git and training</h2>
   <p>The aim: every set of rules has a matching rules document, ini, engine, clients and git tag, so you can return to any of them.</p>
   <ol class="steps">
-    <li><h3>Rules document 0.9 = today's code</h3><p>Update <code>docs/rules/Mali-ba rules (Mancala-style game)-0.8.md</code> to match the current engine and ini. Fold in the items from TODO.md: Akan Kente cloth, Kru boat, the Timbuktu line, the end conditions, regions and coast, and the post-payment rule.</p></li>
-    <li><h3>Rename to 0.9D, commit, tag <code>rules-0.9D</code></h3><p>It matches the D training series. Add <code>rules_version = 0.9D</code> to the ini at the same time. After this, the D document doesn't change; a fix would be a new version (0.9D1).</p></li>
+    <li><h3>Rules document 0.8D = today's code</h3><p>Update <code>docs/rules/Mali-ba rules (Mancala-style game)-0.8.md</code> to match the current engine and ini, and name it 0.8D. Claude lists every difference between document and code first; Rob decides each one. Fold in the items from TODO.md: Akan Kente cloth, Kru boat, the Timbuktu line, the end conditions, regions and coast, and the post-payment rule.</p></li>
+    <li><h3>Commit as the last commit of the D series, tag <code>rules-0.8D</code></h3><p>Code and document agree at this tag. Add <code>rules_version = 0.8D</code> to the ini at the same time. The interim tag <code>d-series-code</code> (on <code>3583ecc</code>, where the document is still out of date) is then removed or moved here. There is no 0.9D. After this the D document doesn't change.</p></li>
     <li><h3>Copy to 0.9E01 and write in the new rules</h3><p>Points 1–3 above, including route extension once its details are confirmed. The name starts at E01 (no plain "0.9E"); later changes are E02, E03 and so on.</p></li>
     <li><h3>Code</h3><p>The engine switches (Claude edits, Rob builds). Client support in both web and pygame: removal picks, the route to give up, route shape badges and the new set scoring. Check scripts for each rule, tested headlessly in both clients. The trainer logs <code>rules_version</code>. The bots' input planes may need a route-shape layer; to check when coding.</p></li>
     <li><h3>Commit, tag <code>rules-0.9E01</code>, start E-series training</h3><p>The first series with: the coast, regions and centers changes; the income block really enforced in search; and the new rules. D checkpoints won't play the E rules correctly, so it may start from scratch or from heuristic pretraining (to decide then).</p></li>
   </ol>
-  <p>To return to a set of rules: <code>git checkout rules-0.9D</code> (or any later tag) gives the document, engine, ini and clients as they were.</p>
+  <p>To return to a set of rules: <code>git checkout rules-0.8D</code> (or any later tag) gives the document, engine, ini and clients as they were.</p>
 
   <h2 id="tools">7. Measurements and scripts</h2>
   <ul>

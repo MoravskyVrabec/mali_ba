@@ -26,9 +26,9 @@
 set -uo pipefail  # no -e: a partial failure here shouldn't block login, just gets reported in the MOTD
 
 RUN_USER="robp"
-MALIBA_REPO="/home/$RUN_USER/mali_ba"
+MALI_BA_REPO="/home/$RUN_USER/mali_ba"
 OPENSPIEL="/home/$RUN_USER/open_spiel"
-GAME_DIR="$MALIBA_REPO/open_spiel/python/games/mali_ba"
+GAME_DIR="$MALI_BA_REPO/open_spiel/python/games/mali_ba"
 PYTHONPATH_VAL="$OPENSPIEL/build/python:$OPENSPIEL:$OPENSPIEL/open_spiel/python/games"
 TRAINER_HOST="$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/project/attributes/trainer-tailscale-ip)"
 MOTD_SCRIPT="/etc/update-motd.d/99-mali-ba-worker"

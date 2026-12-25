@@ -486,7 +486,7 @@ namespace open_spiel
                     result.actions.push_back(kPassAction); // Decline / End Turn
                     
                     // Generate valid routes originating from `last_action_hex_`
-                    auto possible_routes = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                    auto possible_routes = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                     for (size_t i = 0; i < std::min(possible_routes.size(), (size_t)300); ++i) {
                         result.actions.push_back(kRouteBase + i);
                         result.counts.trade_route_create_moves++;
@@ -969,7 +969,7 @@ namespace open_spiel
             UpgradeTradingPost(pending_upgrade_hex_, current_player_color_);
             last_action_hex_ = pending_upgrade_hex_;
             upgrade_common_paid_ = 0;
-            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
             if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
         }
 
@@ -1225,7 +1225,7 @@ namespace open_spiel
                         ApplyTradingPostUpgrade(last_action_hex_);
 
                         {
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                             if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         }
                     }
@@ -1262,7 +1262,7 @@ namespace open_spiel
                         meeples_in_hand_.clear();
                         last_action_hex_ = current_mancala_hex_;
                         if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                             if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         } else {
                             current_phase_ = Phase::kOptionalPost;
@@ -1288,7 +1288,7 @@ namespace open_spiel
                         // Token is boxed in: stay on current hex.
                         last_action_hex_ = current_mancala_hex_;
                         if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                             if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         } else {
                             current_phase_ = Phase::kOptionalPost;
@@ -1303,7 +1303,7 @@ namespace open_spiel
                     last_action_hex_ = current_mancala_hex_;
 
                     if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                         if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                     } else {
                         current_phase_ = Phase::kOptionalPost;
@@ -1313,13 +1313,13 @@ namespace open_spiel
 
                 case Phase::kOptionalPost: {
                     if (action == kPassAction) {
-                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                         if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                     } else if (action == kPlacePostAction) {
                         if (!GetMeeplesAt(last_action_hex_).empty()) {
                             RemoveMeepleAt(last_action_hex_, 0);
                             AddTradingPost(last_action_hex_, current_player_color_, TradePostType::kPost);
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                             if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         } else {
                             current_phase_ = Phase::kOptionalPostPayment;
@@ -1336,7 +1336,7 @@ namespace open_spiel
                     AddTradingPost(last_action_hex_, current_player_color_, TradePostType::kPost);
                     
                     {
-                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                         if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                     }
                     break;
@@ -1345,7 +1345,7 @@ namespace open_spiel
                 case Phase::kOptionalRoute: {
                     if (action != kPassAction) {
                         int route_id = action - kRouteBase;
-                        auto possible_routes = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, 5);
+                        auto possible_routes = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
                         
                         // Safety check in case heuristic route building mismatches
                         if (route_id < possible_routes.size()) {
@@ -1530,8 +1530,10 @@ namespace open_spiel
         bool Mali_BaState::IsTerminal() const {
             if (is_terminal_) return true;
 
-            // Hard limit: max game length (including near-win extension).
-            if (PlayMoveCount() >= GetGame()->GetMaxPlayMoves() + GetGame()->GetNearWinExtensionMoves()) {
+            // Hard limit: max game length (including near-win extension). A training
+            // limit, not a game rule: off (end_at_max_play_moves = false) in human play.
+            if (GetGame()->GetRules().end_at_max_play_moves &&
+                PlayMoveCount() >= GetGame()->GetMaxPlayMoves() + GetGame()->GetNearWinExtensionMoves()) {
                 const_cast<Mali_BaState*>(this)->is_terminal_ = true;
                 const_cast<Mali_BaState*>(this)->game_end_reason_ = "Max game length reached";
                 const_cast<Mali_BaState*>(this)->winning_player_ = -1;
@@ -1579,6 +1581,30 @@ namespace open_spiel
         Player Mali_BaState::MainPlayStartSeat() const {
             const int seat = GetGame()->GetRules().main_play_start_seat;
             return (seat >= 0 && seat < NumPlayers()) ? seat : 0;
+        }
+
+        // Rank points (longest route, region control) for players sorted best first;
+        // a value of 0 scores nothing. rank_tie_scoring = full (the 0.8D rule): every
+        // player tied for a place gets that place's points and the places they would
+        // otherwise take are skipped. share: tied players split the points of all the
+        // places they cover, rounded down (two tied for 1st with 11/7/4: 9 each).
+        static void AwardRankPoints(const std::vector<std::pair<int, Player>>& sorted,
+                                    const std::vector<int>& points, bool share,
+                                    std::vector<double>& out) {
+            const int places = static_cast<int>(points.size());
+            for (int i = 0; i < static_cast<int>(sorted.size()) && i < places;) {
+                if (sorted[i].first == 0) break;
+                int j = i + 1;
+                while (j < static_cast<int>(sorted.size()) && sorted[j].first == sorted[i].first) ++j;
+                int award = points[i];
+                if (share) {
+                    int total = 0;
+                    for (int k = i; k < j && k < places; ++k) total += points[k];
+                    award = total / (j - i);
+                }
+                for (int k = i; k < j; ++k) out[sorted[k].second] += award;
+                i = j;
+            }
         }
 
         absl::optional<std::vector<double>> Mali_BaState::MaybeFinalReturns() const {
@@ -1771,7 +1797,8 @@ namespace open_spiel
 
             // === 999. Player-independent end-game condition.
             // Check to see if we've exceeded the maximum game length (including near-win extension).
-            if (PlayMoveCount() >= GetGame()->GetMaxPlayMoves() + GetGame()->GetNearWinExtensionMoves()) {
+            if (GetGame()->GetRules().end_at_max_play_moves &&
+                PlayMoveCount() >= GetGame()->GetMaxPlayMoves() + GetGame()->GetNearWinExtensionMoves()) {
                 LOG_DEBUG("GAME END TRIGGER: Maximum game length of ", GetGame()->GetMaxPlayMoves() + GetGame()->GetNearWinExtensionMoves(), " moves has been reached.");
                 return std::vector<double>();
             }
@@ -1849,18 +1876,7 @@ namespace open_spiel
                 route_lengths.push_back({longest_route[p], p});
             }
             std::sort(route_lengths.rbegin(), route_lengths.rend());
-            for (int i = 0; i < (int)route_lengths.size() &&
-                            i < (int)rules.score_longest_routes.size(); ++i) {
-                if (route_lengths[i].first == 0) break;
-                longest_route_scores[route_lengths[i].second] += rules.score_longest_routes[i];
-                int j = i + 1;
-                while (j < (int)route_lengths.size() &&
-                       route_lengths[j].first == route_lengths[i].first) {
-                    longest_route_scores[route_lengths[j].second] += rules.score_longest_routes[i];
-                    j++;
-                }
-                i = j - 1;
-            }
+            AwardRankPoints(route_lengths, rules.score_longest_routes, GetGame()->GetRules().rank_ties_share, longest_route_scores);
 
             // Region control
             std::vector<int> valid_region_ids = GetGame()->GetValidRegionIds();
@@ -1877,16 +1893,7 @@ namespace open_spiel
                     rc.push_back({cnt, p});
                 }
                 std::sort(rc.rbegin(), rc.rend());
-                for (int i = 0; i < (int)rc.size() && i < (int)rules.score_region_control.size(); ++i) {
-                    if (rc[i].first == 0) break;
-                    region_control_scores[rc[i].second] += rules.score_region_control[i];
-                    int j = i + 1;
-                    while (j < (int)rc.size() && rc[j].first == rc[i].first) {
-                        region_control_scores[rc[j].second] += rules.score_region_control[i];
-                        j++;
-                    }
-                    i = j - 1;
-                }
+                AwardRankPoints(rc, rules.score_region_control, GetGame()->GetRules().rank_ties_share, region_control_scores);
             }
 
             // Regions crossed per route
@@ -2038,19 +2045,7 @@ namespace open_spiel
                 player_route_lengths.push_back({longest, p});
             }
             std::sort(player_route_lengths.rbegin(), player_route_lengths.rend());
-            for (int i = 0; i < (int)player_route_lengths.size() &&
-                            i < (int)rules.score_longest_routes.size(); ++i) {
-                if (player_route_lengths[i].first == 0) break;
-                longest_route_scores[player_route_lengths[i].second] += rules.score_longest_routes[i];
-                // Ties: award same rank score to all tied players
-                int j = i + 1;
-                while (j < (int)player_route_lengths.size() &&
-                       player_route_lengths[j].first == player_route_lengths[i].first) {
-                    longest_route_scores[player_route_lengths[j].second] += rules.score_longest_routes[i];
-                    j++;
-                }
-                i = j - 1;
-            }
+            AwardRankPoints(player_route_lengths, rules.score_longest_routes, GetGame()->GetRules().rank_ties_share, longest_route_scores);
 
             // --- 4. Region control: most centers per region (11/7/4) ---
             std::vector<int> valid_region_ids = GetGame()->GetValidRegionIds();
@@ -2069,18 +2064,7 @@ namespace open_spiel
                     region_control.push_back({centers_in_region, p});
                 }
                 std::sort(region_control.rbegin(), region_control.rend());
-                for (int i = 0; i < (int)region_control.size() &&
-                                i < (int)rules.score_region_control.size(); ++i) {
-                    if (region_control[i].first == 0) break;
-                    region_control_scores[region_control[i].second] += rules.score_region_control[i];
-                    int j = i + 1;
-                    while (j < (int)region_control.size() &&
-                           region_control[j].first == region_control[i].first) {
-                        region_control_scores[region_control[j].second] += rules.score_region_control[i];
-                        j++;
-                    }
-                    i = j - 1;
-                }
+                AwardRankPoints(region_control, rules.score_region_control, GetGame()->GetRules().rank_ties_share, region_control_scores);
             }
 
             // --- 5. Regions crossed per route ---
@@ -2166,7 +2150,7 @@ namespace open_spiel
             // most games timing out it was weak enough that predicting a constant
             // was competitive. timeout_leader_reward makes it tunable (1.0 preserves
             // the old behaviour exactly).
-            const bool timed_out =
+            const bool timed_out = GetGame()->GetRules().end_at_max_play_moves &&
                 (int)PlayMoveCount() >= GetGame()->GetMaxPlayMoves();
             if (winners.size() == 1) {
                 returns[winners[0]] =
@@ -2212,8 +2196,7 @@ namespace open_spiel
             }
 
             // Penalty for games that reached the move limit (discourages stalling)
-            if (training_params.max_moves_penalty != 0.0 &&
-                (int)PlayMoveCount() >= GetGame()->GetMaxPlayMoves()) {
+            if (training_params.max_moves_penalty != 0.0 && timed_out) {
                 for (Player p = 0; p < NumPlayers(); ++p) {
                     returns[p] += training_params.max_moves_penalty;
                 }

@@ -803,7 +803,7 @@ namespace open_spiel
 
                     // Fetch the candidate paths so we can inspect each route's hexes and cities.
                     auto possible_routes = FindPossibleTradeRoutes(
-                        current_player_color_, true, last_action_hex_, 5);
+                        current_player_color_, true, last_action_hex_, GetGame()->GetRules().max_centers_per_route);
 
                     for (Action action : actions) {
                         if (action == kPassAction) {
@@ -1011,7 +1011,7 @@ namespace open_spiel
                             // --- AI/TRAINING MODE: Heuristic Pruning (Single Best Route) ---
                             Mali_BaState temp_state = *this;
                             temp_state.UpgradeTradingPost(hex_to_upgrade, player_color);
-                            auto potential_routes = temp_state.FindPossibleTradeRoutes(player_color, true, hex_to_upgrade, 5);
+                            auto potential_routes = temp_state.FindPossibleTradeRoutes(player_color, true, hex_to_upgrade, GetGame()->GetRules().max_centers_per_route);
                             if (!potential_routes.empty()) {
                                 std::sort(potential_routes.begin(), potential_routes.end(), 
                                     [](const auto& a, const auto& b){ return a.size() > b.size(); });
@@ -1168,7 +1168,7 @@ namespace open_spiel
                         if (rules.free_action_trade_routes) {
                             Mali_BaState temp_state = *this;
                             temp_state.AddTradingPost(final_hex, p_color, TradePostType::kPost);
-                            auto potential_routes = temp_state.FindPossibleTradeRoutes(p_color, true, final_hex, 5);
+                            auto potential_routes = temp_state.FindPossibleTradeRoutes(p_color, true, final_hex, GetGame()->GetRules().max_centers_per_route);
                             if (!potential_routes.empty()) {
                                 std::sort(potential_routes.begin(), potential_routes.end(), 
                                     [](const auto& a, const auto& b){ return a.size() > b.size(); });

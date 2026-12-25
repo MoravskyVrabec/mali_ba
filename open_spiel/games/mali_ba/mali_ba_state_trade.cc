@@ -105,6 +105,17 @@ bool Mali_BaState::CanUpgradePostAt(const HexCoord& hex, PlayerColor player) con
     if (!HasPlayerPostOrCenterAt(hex, player) || GetPlayerPostType(hex, player) != TradePostType::kPost) {
         return false;
     }
+    // Optional limit on a player's trading centers (centers_per_player; unlimited by default).
+    const int max_centers = GetGame()->GetRules().centers_per_player;
+    if (max_centers != kUnlimitedCenters) {
+        int centers = 0;
+        for (const auto& [h, posts] : trade_posts_locations_) {
+            for (const auto& post : posts) {
+                if (post.owner == player && post.type == TradePostType::kCenter) ++centers;
+            }
+        }
+        if (centers >= max_centers) return false;
+    }
     if (GetGame()->GetCityAt(hex) != nullptr) {
         return true;   // cities: any number of players may have trading centers
     }
@@ -342,7 +353,7 @@ std::vector<Move> Mali_BaState::GenerateTradeRouteMoves() const {
 
     // Find all possible valid routes.
     // We limit the search to routes up to 5 hexes to keep it fast.
-    auto all_possible_routes = FindPossibleTradeRoutes(p_color, true, nullptr, 5);
+    auto all_possible_routes = FindPossibleTradeRoutes(p_color, true, nullptr, GetGame()->GetRules().max_centers_per_route);
     
     if (all_possible_routes.empty()) {
         return moves;
@@ -613,7 +624,7 @@ std::vector<std::vector<HexCoord>> Mali_BaState::FindPossibleTradeRoutes(
     
     const GameRules &rules = GetGame()->GetRules(); 
     std::vector<std::vector<HexCoord>> valid_routes;
-    int max_len_allowed = 8;    
+    int max_len_allowed = rules.max_centers_per_route;   // most centers in a route
     
     if (player == PlayerColor::kEmpty) return valid_routes;
     

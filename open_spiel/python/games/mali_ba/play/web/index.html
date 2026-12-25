@@ -177,6 +177,7 @@ svg text { pointer-events: none; }
   <h1>Mali-Ba</h1>
   <div class="card">
     <strong>New game</strong>
+    <label style="margin-left:12px">Players <select id="nplayers" title="number of players"></select></label>
     <div id="seats"></div>
     <div class="opts">
       <label>Your name <input id="myname" size="12" placeholder="optional"></label>
@@ -295,6 +296,16 @@ const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 
 // ---------- small helpers ----------
+// Saved settings were named "maliba.*" before 2026-12-25: move any to "mali_ba.*" once,
+// so seats, name and view choices survive the rename.
+try {
+  for (const k of Object.keys(localStorage)) {
+    if (!k.startsWith("maliba.")) continue;
+    const nk = "mali_ba." + k.slice(7);
+    if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k));
+    localStorage.removeItem(k);
+  }
+} catch (e) { /* no storage: nothing to move */ }
 function store(key, val) {           // per-browser seat tokens; the page works without them
   try {
     if (val === undefined) return JSON.parse(localStorage.getItem(key) || "null");
@@ -338,6 +349,22 @@ function seatRow(i, def) {
   type.onchange = sync; sync();
   return row;
 }
+// The lobby's seat rows: n of them, keeping the rows already set up.
+function seatDefault(i) { return i === 0 ? "human" : (i === 1 && MODELS.length ? "network" : "heuristic"); }
+// AI bots (networks) read only games with the player count they were trained for
+// (INFO.num_seats); for other counts only humans and program bots are offered.
+function setSeatCount(n) {
+  const seats = $("seats");
+  while (seats.children.length > n) seats.lastChild.remove();
+  for (let i = seats.children.length; i < n; i++) seats.appendChild(seatRow(i, seatDefault(i)));
+  const nets = n === INFO.num_seats && MODELS.length > 0;
+  for (const r of seats.children) {
+    const t = r.querySelector(".stype");
+    t.querySelector("option[value=network]").disabled = !nets;
+    if (!nets && t.value === "network") { t.value = "heuristic"; t.onchange(); }
+  }
+  $("lobbymsg").textContent = nets || !MODELS.length ? "" : `AI bots play only ${INFO.num_seats}-player games.`;
+}
 async function showLobby() {
   closeGame();
   $("game").classList.add("hidden"); $("lobby").classList.remove("hidden");
@@ -348,7 +375,7 @@ async function refreshGames() {
   recheckClient();
   try {
     const games = await api("GET", "/api/games");
-    const mine = store("maliba.tokens") || {};
+    const mine = store("mali_ba.tokens") || {};
     $("gamelist").innerHTML = games.length ? "" : `<tr><td class="muted">No games yet.</td></tr>`;
     for (const g of games) {
       const tr = document.createElement("tr");
@@ -372,9 +399,9 @@ async function joinSeat(gid, seat) {
   const name = $("myname").value.trim() || null;
   try {
     const j = await api("POST", `/api/games/${gid}/join`, {seat, name});
-    const t = store("maliba.tokens") || {};
+    const t = store("mali_ba.tokens") || {};
     (t[gid] = t[gid] || {})[j.seat] = j.token;
-    store("maliba.tokens", t);
+    store("mali_ba.tokens", t);
     openGame(gid);
   } catch (e) { alert(e.message); }
 }
@@ -385,20 +412,20 @@ $("create").onclick = async () => {
     return {type: t};
   });
   const name = $("myname").value.trim();
-  store("maliba.name", name);
+  store("mali_ba.name", name);
   const humans = seats.map((s, i) => s.type === "human" ? i : -1).filter(i => i >= 0);
   if (humans.length && name) seats[humans[0]].name = name;
   $("lobbymsg").textContent = "Creating the game (loading a network can take a few seconds)...";
   try {
     const g = await api("POST", "/api/games", {seats, bot_delay: +$("delay").value});
     const take = $("hotseat").checked ? humans : humans.slice(0, 1);
-    const t = store("maliba.tokens") || {};
+    const t = store("mali_ba.tokens") || {};
     t[g.game_id] = {};
     for (const s of take) {
       const j = await api("POST", `/api/games/${g.game_id}/join`, {seat: s, name: seats[s].name || null});
       t[g.game_id][s] = j.token;
     }
-    store("maliba.tokens", t);
+    store("mali_ba.tokens", t);
     $("lobbymsg").textContent = "";
     openGame(g.game_id);
   } catch (e) { $("lobbymsg").textContent = e.message; }
@@ -418,7 +445,7 @@ function openGame(gid) {
   closeGame();
   location.hash = "g=" + gid;
   $("lobby").classList.add("hidden"); $("game").classList.remove("hidden");
-  const tokens = (store("maliba.tokens") || {})[gid] || {};
+  const tokens = (store("mali_ba.tokens") || {})[gid] || {};
   G = {gid, conns: {}, views: {}, seqs: {}, view: null, cfg: null, vb: null, selHex: null, filter: new Set(),
        showRoutes: true, hoverMove: null, showResult: true, mine: Object.keys(tokens).map(Number)};
   $("gtitle").textContent = "Game " + gid;
@@ -585,7 +612,7 @@ function render() { renderBoard(); if (G && G.cfg && G.view) renderSide(); }
 // The 3D board draws a plain description of what is on the table (boardModel) and
 // reports clicks by hex key, so the clicking rules above serve both views.
 let B3 = null;            // the 3D board once created; false if it failed (no WebGL)
-function want3D() { try { return localStorage.getItem("maliba.view3d") !== "0"; } catch (e) { return window.__view3d !== false; } }
+function want3D() { try { return localStorage.getItem("mali_ba.view3d") !== "0"; } catch (e) { return window.__view3d !== false; } }
 function board3D() {
   if (B3 === null && window.__mb3dFactory) {
     try {
@@ -750,7 +777,7 @@ function drawRegions(g) {
                    "stroke-width": REGION_WIDTH, "stroke-linejoin": "round"}, g);
   }
 }
-function showRegions() { try { return localStorage.getItem("maliba.regions") === "1"; } catch (e) { return !!window.__regions; } }
+function showRegions() { try { return localStorage.getItem("mali_ba.regions") === "1"; } catch (e) { return !!window.__regions; } }
 
 // Route lanes: each player's routes run a little to one side of the hex centres (by seat),
 // so where two players' routes share hexes both colours show side by side. Returns the
@@ -1165,17 +1192,17 @@ $("zfit").onclick = () => is3D() ? B3.fit(true) : fit();
 $("topbtn").onclick = () => { if (is3D()) B3.topDown(); };
 $("viewbtn").onclick = () => {
   const v = !is3D();
-  try { localStorage.setItem("maliba.view3d", v ? "1" : "0"); } catch (e) { window.__view3d = v; }
+  try { localStorage.setItem("mali_ba.view3d", v ? "1" : "0"); } catch (e) { window.__view3d = v; }
   if (G && G.menuOpen) closeHexMenu();
   renderBoard();
 };
 $("routesbtn").onclick = () => { G.showRoutes = !G.showRoutes; $("routesbtn").classList.toggle("on", G.showRoutes); render(); };
 // City names in front of the pieces: a per-browser preference (off = behind).
-function namesFront() { try { return localStorage.getItem("maliba.namesFront") === "1"; } catch (e) { return !!window.__namesFront; } }
+function namesFront() { try { return localStorage.getItem("mali_ba.namesFront") === "1"; } catch (e) { return !!window.__namesFront; } }
 function syncNamesBtn() { $("namesbtn").classList.toggle("on", namesFront()); }
 $("namesbtn").onclick = () => {
   const v = !namesFront();
-  try { localStorage.setItem("maliba.namesFront", v ? "1" : "0"); } catch (e) { window.__namesFront = v; }
+  try { localStorage.setItem("mali_ba.namesFront", v ? "1" : "0"); } catch (e) { window.__namesFront = v; }
   syncNamesBtn(); renderBoard();
 };
 syncNamesBtn();
@@ -1191,7 +1218,7 @@ function syncRegionsBtn() {
 }
 $("regionsbtn").onclick = () => {
   const v = !showRegions();
-  try { localStorage.setItem("maliba.regions", v ? "1" : "0"); } catch (e) { window.__regions = v; }
+  try { localStorage.setItem("mali_ba.regions", v ? "1" : "0"); } catch (e) { window.__regions = v; }
   syncRegionsBtn(); renderBoard();
 };
 $("lobbybtn").onclick = () => { location.hash = ""; };
@@ -1252,9 +1279,11 @@ function shortcutKey(e) {
 async function route() {
   const m = location.hash.match(/g=([\w-]+)/);
   if (!INFO) { try { INFO = await api("GET", "/api/info"); if (checkClientVersion(INFO)) return; MODELS = await api("GET", "/api/models");
-    const seats = $("seats"); for (let i = 0; i < INFO.num_seats; i++)
-      seats.appendChild(seatRow(i, i === 0 ? "human" : (i === 1 && MODELS.length ? "network" : "heuristic")));
-    $("myname").value = store("maliba.name") || ""; } catch (e) { $("lobbymsg").textContent = "Cannot reach the server: " + e.message; } }
+    const lo = INFO.min_players || INFO.num_seats, hi = INFO.max_players || INFO.num_seats, np = $("nplayers");
+    for (let n = lo; n <= hi; n++) np.add(new Option(String(n), String(n), false, n === INFO.num_seats));
+    np.onchange = () => setSeatCount(+np.value);
+    setSeatCount(INFO.num_seats);
+    $("myname").value = store("mali_ba.name") || ""; } catch (e) { $("lobbymsg").textContent = "Cannot reach the server: " + e.message; } }
   if (m) { if (!G || G.gid !== m[1]) openGame(m[1]); }
   else showLobby();
 }

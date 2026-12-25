@@ -59,11 +59,36 @@ _bot_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_pre
 _game_cache = {}
 
 
-def _game():
+def ini_value(path, key, default):
+    """An int value from the ini (first `key = value` line), or default."""
+    with open(path, encoding="utf-8") as f:
+        m = re.search(rf"(?m)^\s*{re.escape(key)}\s*=\s*(-?\d+)\s*$", f.read())
+    return int(m.group(1)) if m else default
+
+
+def player_limits():
+    """(fewest, most, default) players: 2, the ini's max_players (the engine allows up to
+    5) and its NumPlayers (the lobby's default)."""
+    cfg = SETTINGS["config_file"]
+    most = max(2, min(5, ini_value(cfg, "max_players", 5)))
+    return 2, most, max(2, min(most, ini_value(cfg, "NumPlayers", 3)))
+
+
+def _game(num_players=None):
+    """The game for a player count (default: the ini's NumPlayers). The ini's NumPlayers
+    overrides any parameter passed in, so another count is loaded from a copy of the
+    ini with NumPlayers changed."""
     import pyspiel
-    key = SETTINGS["config_file"]
+    cfg = SETTINGS["config_file"]
+    default = player_limits()[2]
+    n = default if num_players is None else num_players
+    key = (cfg, n)
     if key not in _game_cache:
-        _game_cache[key] = pyspiel.load_game("mali_ba", {"config_file": key})
+        # player_types: engines before 0.8D default it to "ai,ai,ai" whatever the count.
+        path = cfg if n == default else play_config(
+            cfg, {"NumPlayers": n, "player_types": ",".join(["ai"] * n)},
+            os.path.dirname(cfg), name=f"{n}p_" + os.path.basename(cfg))
+        _game_cache[key] = pyspiel.load_game("mali_ba", {"config_file": path})
     return _game_cache[key]
 
 
@@ -146,7 +171,8 @@ app = FastAPI(title="Mali-Ba game server")
 @app.get("/api/info")
 def info():
     return {"protocol": PROTOCOL, "default_sims": DEFAULT_SIMS, "max_sims": SETTINGS["max_sims"],
-            "num_seats": _game().num_players(), "config_file": os.path.basename(SETTINGS["config_file"]),
+            "num_seats": _game().num_players(), "min_players": player_limits()[0],
+            "max_players": player_limits()[1], "config_file": os.path.basename(SETTINGS["config_file"]),
             "rules": SETTINGS.get("rules", {}), "client_version": client_version()}
 
 
@@ -167,7 +193,8 @@ MAP_FILE = os.path.join(MALI_BA_DIR, "ui", "mali_ba_map.jpg")
 
 
 def _board_config():
-    cfg = board_config(_game(), SETTINGS["config_file"])
+    # The largest game, so player_colors covers every seat of any game.
+    cfg = board_config(_game(player_limits()[1]), SETTINGS["config_file"])
     cfg["map_url"] = "/api/map" if os.path.exists(MAP_FILE) else None
     cards = card_files()
     goods = {c[k] for c in cfg["cities"] for k in ("common_good", "rare_good")}
@@ -243,6 +270,14 @@ def models():
 
 @app.post("/api/games")
 async def create_game(req: CreateGame):
+    fewest, most, trained = player_limits()
+    if not fewest <= len(req.seats) <= most:
+        raise HTTPException(400, f"a game has {fewest} to {most} players; got {len(req.seats)} seats")
+    # A network's input has planes per player, so it only reads games with the player
+    # count it was trained for (the ini's NumPlayers).
+    if len(req.seats) != trained and any(sp.type == "network" for sp in req.seats):
+        raise HTTPException(400, f"AI bots play only {trained}-player games; "
+                                 "use program bots for other player counts")
     seats = []
     for sp in req.seats:
         if sp.type == "human":
@@ -263,7 +298,8 @@ async def create_game(req: CreateGame):
     try:
         # Loading a network takes a few seconds the first time; keep the loop free.
         session = await loop.run_in_executor(
-            _bot_pool, lambda: GameSession(SETTINGS["config_file"], seats, seed=req.seed, game=_game()))
+            _bot_pool, lambda: GameSession(SETTINGS["config_file"], seats, seed=req.seed,
+                                           game=_game(len(seats))))
     except ValueError as e:
         raise HTTPException(400, str(e))
     gid = secrets.token_urlsafe(6)
@@ -478,12 +514,15 @@ if os.path.isdir(WEB_DIR):
 # Human play differs from training only in these ini values (each can be changed with
 # --rule KEY=VALUE). block_consecutive_income is a training aid, not a game rule; bots
 # stay bound by it anyway, per seat (session.py, set_income_block_seats).
-PLAY_RULES = {"block_consecutive_income": "false"}
+# end_at_max_play_moves: the move limit is for training only, so human games play on
+# (max_play_moves still scales the networks' game-progress input).
+PLAY_RULES = {"block_consecutive_income": "false", "end_at_max_play_moves": "false"}
 
 
-def play_config(path, overrides, out_dir):
+def play_config(path, overrides, out_dir, name=None):
     """A copy of the ini with some values replaced, so human play and training share one
-    ini. A key that isn't in the file is added to [Rules]. Returns the copy's path."""
+    ini. A key that isn't in the file is added to [Rules]. Returns the copy's path
+    (out_dir/name; default name: play_ + the ini's name)."""
     lines = open(path).read().splitlines()
     done = set()
     for i, line in enumerate(lines):
@@ -499,7 +538,7 @@ def play_config(path, overrides, out_dir):
         else:
             lines[at:at] = missing
     os.makedirs(out_dir, exist_ok=True)
-    out = os.path.join(out_dir, "play_" + os.path.basename(path))
+    out = os.path.join(out_dir, name or "play_" + os.path.basename(path))
     with open(out, "w") as f:
         f.write("# Written by play/server.py from " + path + "; edit that file instead.\n")
         f.write("\n".join(lines) + "\n")
