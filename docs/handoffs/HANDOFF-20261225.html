@@ -1,0 +1,272 @@
+<title>Mali-Ba Rules 0.9E01 Design Handoff</title>
+<meta name="description" content="25 December 2026: the design decisions for rules 0.9E01 (set scoring, triggers, meeple removal, a route cap) and the plan for rules versions, git tags and the E training series.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --ink: #1c2130;
+  --muted: #586073;
+  --rule: #dad8cf;
+  --accent: #2c3c8c;
+  --accent-soft: #e5e8f5;
+  --ochre: #9a5a0e;
+  --ochre-soft: #f6ead8;
+  --good: #2a7349;
+  --good-soft: #e1f0e6;
+  --bad: #a23626;
+  --code-bg: #eeede6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131a;
+    --surface: #191c26;
+    --ink: #e5e6eb;
+    --muted: #9aa0b1;
+    --rule: #2c3041;
+    --accent: #a5b4ff;
+    --accent-soft: #222949;
+    --ochre: #e3a54e;
+    --ochre-soft: #33281a;
+    --good: #72c695;
+    --good-soft: #1b3326;
+    --bad: #e7846f;
+    --code-bg: #20232f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131a;
+  --surface: #191c26;
+  --ink: #e5e6eb;
+  --muted: #9aa0b1;
+  --rule: #2c3041;
+  --accent: #a5b4ff;
+  --accent-soft: #222949;
+  --ochre: #e3a54e;
+  --ochre-soft: #33281a;
+  --good: #72c695;
+  --good-soft: #1b3326;
+  --bad: #e7846f;
+  --code-bg: #20232f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-inline: 16px;
+}
+main { max-width: 880px; margin: 0 auto; padding-block: 40px 80px; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; font-weight: 600; }
+h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.4rem; margin: 56px 0 14px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.08rem; margin: 30px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+code, .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; margin: 0 0 16px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.eyebrow { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.status {
+  background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--good);
+  border-radius: 6px; padding: 16px 18px; margin: 24px 0;
+}
+.status h3 { margin: 0 0 8px; }
+.status p:last-child, .status ul:last-child { margin-bottom: 0; }
+.note {
+  background: var(--ochre-soft); border-left: 4px solid var(--ochre); border-radius: 6px;
+  padding: 12px 16px; margin: 18px 0;
+}
+.note p:last-child { margin-bottom: 0; }
+nav.toc { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; }
+nav.toc ol { margin: 0; columns: 2; column-gap: 32px; }
+nav.toc li { margin-bottom: 4px; break-inside: avoid; }
+.table-wrap { overflow-x: auto; margin: 0 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; background: var(--surface); }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.03em; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hl td { background: var(--accent-soft); }
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--rule); }
+.timeline > li { position: relative; padding: 0 0 22px 22px; max-width: none; }
+.timeline > li::before {
+  content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--accent);
+}
+.timeline .when { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); }
+.timeline h3 { margin: 2px 0 6px; }
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.bad { background: var(--ochre-soft); color: var(--ochre); }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding: 14px 16px 6px 54px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; max-width: none; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: var(--surface); font-weight: 600; font-size: 0.85rem; display: grid; place-items: center;
+}
+.steps h3 { margin: 0 0 6px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 0.92rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 560px) {
+  nav.toc ol { columns: 1; }
+  h1 { font-size: 1.6rem; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 6px; }
+}
+</style>
+
+
+<main>
+  <div class="eyebrow">Mali-Ba · handoff · 25 December 2026</div>
+  <h1>Design decisions for rules 0.9E01, and the plan to get there</h1>
+  <p class="sub">Continues <a href="HANDOFF-20261223.html">the 23 December handoff</a>. Points 1–3 of the design discussion are now settled. This page records the decisions, the measurements behind them, and the plan for rules versions, git tags and the E training series.</p>
+
+  <div class="status">
+    <h3>Where things stand (25 December)</h3>
+    <ul>
+      <li>No code has changed since the 23 December handoff. All code is committed and pushed (latest <code>04e4f6c</code>). Only this handoff is new.</li>
+      <li>The design discussion settled points 1 (end of game), 2 (meeple removal) and 3 (a route cap). Points 4 and 5 were not discussed. Point 6 is mostly answered by the route shapes (<a href="#later">section 5</a>).</li>
+      <li>Next: the rules document for today's code (0.9D), then the 0.9E01 document, then code, then E-series training (<a href="#plan">section 6</a>).</li>
+    </ul>
+  </div>
+
+  <nav class="toc"><ol>
+    <li><a href="#p1">Point 1: the end of the game</a></li>
+    <li><a href="#p2">Point 2: people leave home to become traders</a></li>
+    <li><a href="#p3">Point 3: at most four routes</a></li>
+    <li><a href="#ini">New ini settings</a></li>
+    <li><a href="#later">Points 4–6</a></li>
+    <li><a href="#plan">The plan: versions, git, training</a></li>
+    <li><a href="#tools">Measurements and scripts</a></li>
+  </ol></nav>
+
+  <h2 id="p1">1. Point 1: the end of the game <span class="tag good">decided 12-23</span></h2>
+  <p>Unchanged since the 23 December handoff (section 5 there):</p>
+  <ul>
+    <li><code>set_max_kinds</code> (try 8): a set holds at most that many kinds, and the rest start the next set.</li>
+    <li><code>sets_scored</code> (try 2): only the best N sets score.</li>
+    <li><code>end_game_trigger_bonus</code>: kept possible but set to 0.</li>
+    <li><code>end_game_finish_round = true</code> (already exists): a met condition starts the final round, and points decide.</li>
+    <li>No meeple clock.</li>
+    <li>The set switches must also go into <code>play/goods.py</code> and the web popup's <code>setPoints</code>.</li>
+  </ul>
+  <p>Reminder: the winner is always the score leader. End conditions only end the game.</p>
+
+  <h2 id="p2">2. Point 2: people leave home to become traders <span class="tag good">decided</span></h2>
+  <p>One rule for every trigger. It <strong>replaces</strong> today's post rule (take the landing hex's meeple, or pay a common good if there is none), <code>remove_meeple_on_upgrade</code> and <code>remove_meeple_on_trade_route</code>.</p>
+  <div class="note"><p><strong>Rule:</strong> at the end of your mancala move, remove 1 meeple. Remove 2 more if you placed a trading post. When you upgrade, remove 2 meeples. Remove 2 more if you declare a route. You choose which meeples to remove. They can come from the current hex (the landing hex or the upgraded hex) and any adjacent hexes, in any mix, including hexes with other players' tokens. Removed meeples leave the game. If there are fewer meeples than the rule asks for, remove all that are there, with no penalty.</p></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Turn</th><th class="n">Meeples removed</th></tr></thead>
+    <tbody>
+      <tr><td>Mancala move, no post</td><td class="n">1</td></tr>
+      <tr><td>Mancala move with a post</td><td class="n">3</td></tr>
+      <tr><td>Mancala move with a post and a route</td><td class="n">5</td></tr>
+      <tr><td>Upgrade</td><td class="n">2</td></tr>
+      <tr><td>Upgrade with a route</td><td class="n">4</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>Posts no longer cost a common good</strong> when the hex has no meeple. Rob would have liked to keep that cost, but chose simple, consistent rules. <code>mancala_post_requires_meeple</code> stops applying under this rule.</li>
+    <li><strong>Colours don't matter.</strong> The engine uses meeple colours only for display and as bot input. Players choose hexes, not colours.</li>
+    <li><strong>Why not capture as in real mancala:</strong> a mancala move picks up everything on your token's hex. Emptying your landing hex would cut your next move to a single step. Removing from the neighbours avoids that and adds interaction: you can empty the hex an opponent's token is on.</li>
+    <li><strong>Player tokens stay.</strong> Removing them was considered and rejected. They limit choices and give each player a place on the board, and setup, the clients and the bots' inputs all depend on them.</li>
+    <li><strong>For the bots and clients:</strong> one choice per meeple, among the current hex and its neighbours (up to 7 hexes). In the clients you click a hex once per meeple, with a counter showing how many are left.</li>
+  </ul>
+  <h3>Expected effect (D042 log, 22,518 games)</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Per game (median)</th><th class="n">Count</th><th class="n">X</th><th class="n">Removed</th></tr></thead>
+    <tbody>
+      <tr><td>Mancala moves</td><td class="n">24</td><td class="n">1</td><td class="n">24</td></tr>
+      <tr><td>Posts</td><td class="n">20</td><td class="n">+2</td><td class="n">40</td></tr>
+      <tr><td>Upgrades</td><td class="n">14</td><td class="n">2</td><td class="n">28</td></tr>
+      <tr><td>Routes</td><td class="n">8</td><td class="n">+2</td><td class="n">16</td></tr>
+      <tr class="hl"><td>Total (p10 82, p90 204)</td><td></td><td></td><td class="n">≈108</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>Today about 27 of the 246 meeples are removed per game. Under this rule about 108 would be, leaving about 56% of the board.</li>
+    <li>The drain builds slowly. About 22 meeples are gone at a quarter of the game, 43 at half and 70 at three-quarters.</li>
+    <li>The 595 games that hit the move limit would have needed about 292 removals, more than the board holds. Long games run short of meeples, which pushes them toward an end.</li>
+    <li>This is an estimate from counts in games played under today's rules. Play will change under the new rule, and late removals often fall short of X.</li>
+  </ul>
+
+  <h2 id="p3">3. Point 3: at most four routes <span class="tag good">decided</span></h2>
+  <p>A "best N routes score" rule was dropped: "best" isn't one thing, because a route gives points for the regions it crosses, counts for the longest-route bonus, brings income and counts for the end conditions. Instead, the player chooses which routes to keep.</p>
+  <div class="note"><p><strong>Rule:</strong> you may have at most 4 routes. When you declare a 5th, you first give up one of your 4. The route given up ends, but its posts and centers stay. Then the new route is checked and declared, so it may reuse the old route's centers. It still costs its +2 meeples. Removed meeples never return. You may later rebuild a route you gave up.</p></div>
+  <ul>
+    <li><strong>Physical game:</strong> each player has 4 route markers in their colour, in four shapes (e.g. circle, square, triangle, diamond). A marker on each center shows which route it belongs to. A shared center can hold two or three shapes.</li>
+    <li><strong>How often the cap would apply:</strong> in D042, the median player declared 3 routes. 22.6% of players declared more than 4, so about a third of games would see at least one forced swap, usually by the heaviest route builders.</li>
+    <li><strong>For the bots and clients:</strong> after declaring a 5th route, one choice of which of the 4 to give up. <code>DeleteTradeRoute</code> already exists in the engine.</li>
+  </ul>
+  <h3>Extending a route <span class="tag good">decided</span></h3>
+  <p>To the player, the route grows. In the code, the old route is removed and the new one is declared, so nothing should block it.</p>
+  <ul>
+    <li>A new route that includes <em>all</em> the centers of one of your routes extends it. The old route is removed first, then the new one is checked against your other routes and declared. Your route count doesn't change, so the "give one up" choice never comes up.</li>
+    <li>The new route takes over the old route's shape marker.</li>
+    <li>It costs +2 meeples, like any declaration.</li>
+    <li>One route is extended at a time. A route that would contain two of your routes completely is not allowed, so routes can't be merged.</li>
+  </ul>
+  <p><strong>Code needed:</strong> today the engine refuses extensions. A new route may share at most <code>max_shared_centers_between_routes = 2</code> centers with each of your routes, and every route has at least 3. Both places that check this must skip the route being extended: the route search (<code>mali_ba_state_trade.cc</code> around line 408, which otherwise never offers an extension) and <code>CreateTradeRoute</code> (around line 173, which removes the old route first).</p>
+
+  <h2 id="ini">4. New ini settings (proposed names)</h2>
+  <p>Rob wants as much as possible switchable in the ini. The engine's built-in defaults keep today's rules, so the D-series logs still replay and D checkpoints still run on the same build. The 0.9E01 ini turns the new rules on. Comments go on their own lines.</p>
+<pre><code># rules version, also written on every game's SETUP line in the logs
+rules_version = 0.9E01
+# point 1
+set_max_kinds = 8
+sets_scored = 2
+end_game_trigger_bonus = 0
+end_game_finish_round = true
+# point 2: classic = today's post/upgrade/route removal; traders = the new rule
+meeple_removal = traders
+traders_remove_mancala_end = 1
+traders_remove_post = 2
+traders_remove_upgrade = 2
+traders_remove_route = 2
+# point 3: 0 = no limit
+max_active_routes = 4
+allow_route_extension = true</code></pre>
+  <p>Final names will be fixed when the code is written. Built-in defaults: <code>set_max_kinds = 0</code>, <code>sets_scored = 0</code>, <code>meeple_removal = classic</code>, <code>max_active_routes = 0</code>, <code>allow_route_extension = false</code>.</p>
+
+  <h2 id="later">5. Points 4–6</h2>
+  <ul>
+    <li><strong>4. The 3–4 networks idea</strong> <span class="tag bad">not discussed</span>. The 4-route cap with shapes covers part of it. Revisit after E01 if routes still dominate.</li>
+    <li><strong>5. Re-measure the October numbers</strong> <span class="tag bad">not discussed</span>. They are better measured under 0.9E01 once self-play games exist (<code>replay_games.py</code> plus the scripts below).</li>
+    <li><strong>6. How the clients draw routes</strong> <span class="tag good">mostly settled</span>. Draw each route as its shape badge on its centers, matching the physical markers, rather than as a path. Both clients; the 3D view is web-only.</li>
+  </ul>
+
+  <h2 id="plan">6. The plan: rules versions, git and training</h2>
+  <p>The aim: every set of rules has a matching rules document, ini, engine, clients and git tag, so you can return to any of them.</p>
+  <ol class="steps">
+    <li><h3>Rules document 0.9 = today's code</h3><p>Update <code>docs/rules/Mali-ba rules (Mancala-style game)-0.8.md</code> to match the current engine and ini. Fold in the items from TODO.md: Akan Kente cloth, Kru boat, the Timbuktu line, the end conditions, regions and coast, and the post-payment rule.</p></li>
+    <li><h3>Rename to 0.9D, commit, tag <code>rules-0.9D</code></h3><p>It matches the D training series. Add <code>rules_version = 0.9D</code> to the ini at the same time. After this, the D document doesn't change; a fix would be a new version (0.9D1).</p></li>
+    <li><h3>Copy to 0.9E01 and write in the new rules</h3><p>Points 1–3 above, including route extension once its details are confirmed. The name starts at E01 (no plain "0.9E"); later changes are E02, E03 and so on.</p></li>
+    <li><h3>Code</h3><p>The engine switches (Claude edits, Rob builds). Client support in both web and pygame: removal picks, the route to give up, route shape badges and the new set scoring. Check scripts for each rule, tested headlessly in both clients. The trainer logs <code>rules_version</code>. The bots' input planes may need a route-shape layer; to check when coding.</p></li>
+    <li><h3>Commit, tag <code>rules-0.9E01</code>, start E-series training</h3><p>The first series with: the coast, regions and centers changes; the income block really enforced in search; and the new rules. D checkpoints won't play the E rules correctly, so it may start from scratch or from heuristic pretraining (to decide then).</p></li>
+  </ol>
+  <p>To return to a set of rules: <code>git checkout rules-0.9D</code> (or any later tag) gives the document, engine, ini and clients as they were.</p>
+
+  <h2 id="tools">7. Measurements and scripts</h2>
+  <ul>
+    <li><code>drain.py</code>: counts mancala moves, posts, upgrades and routes per game straight from a training log, without the engine, and totals the removals for given X values. Its D042 output is in section 2.</li>
+    <li><code>routes_pp.py</code>: counts routes declared per player per game. Its D042 output is in section 3.</li>
+    <li>Both are in the session scratchpad (<code>/tmp/claude-1000/s/633044446692/scratchpad/</code>), which may be cleared. Copy them into the repo if they're needed again.</li>
+  </ul>
+
+  <footer>Prepared 25 December 2026. Continues <a href="HANDOFF-20261223.html">HANDOFF-20261223</a>. TODO.md holds the running to-do list.</footer>
+</main>
