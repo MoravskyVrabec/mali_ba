@@ -28,7 +28,7 @@ still open. The reasoning and measurements behind the decisions are in
 | `max_players` | 3 | 5 | the lobby offers 2 to `max_players` |
 | `centers_per_player` | -1 | to decide | |
 | `max_centers_per_route` | 5 | 6 | decided 26 December |
-| `score_longest_routes` | 11,7,4 | likely 0,0,0 | open question A |
+| `score_longest_routes` | 11,7,4 | 11,7,4 | kept (decided 26 December) |
 | `rank_tie_scoring` | full | full (or share) | longest route and region control |
 | `end_game_finish_round` | false | true | a met end condition starts the final round |
 | `[AIBots]` `model_Np` | 3p: D042 | per E-series network | no model = no AI Bot for that count |
@@ -69,8 +69,9 @@ One rule replaces today's post payment (the landing hex's meeple, or a common go
 
 The player chooses each meeple, from the current hex (landing or upgraded) and its
 neighbours, any colour, including hexes with other players' tokens. Removed meeples
-leave the game. If fewer are there, remove all, with no penalty (for routes this is
-still open: open question F). Posts no longer cost
+leave the game. If fewer are there, remove all of them. After a mancala move or a post
+that is the end of it (no penalty). After an upgrade or a route, each missing meeple
+is paid for in goods (open question F). Posts no longer cost
 a common good, and `mancala_post_requires_meeple` stops applying.
 
 Proposed settings: `meeple_removal = classic | traders` (default classic),
@@ -98,9 +99,9 @@ about 27; long games run short of meeples, which pushes them to an end.
 - Extending: a player may declare a route that contains every center of one of their
   routes, and more; it replaces that route and keeps its shape marker. The route
   chooser's Extend toggle shows this. No separate rule is needed.
-- Longest route: players are expected to bunch at the 6-center cap, which would make
-  the longest-route points (`score_longest_routes = 11,7,4`) a tie between most
-  players. Likely `0,0,0` (no code needed); see open question A.
+- Longest route: the points stay (`score_longest_routes = 11,7,4`; decided 26
+  December). D042's players didn't bunch at the cap (open question A). Re-measure
+  with `tools/route_lengths.py` on the first E-series games.
 - Route markers, in order: square, star, hexagon, triangle (then circle, diamond),
   from `[Display] route_shapes`. Circle comes late so it isn't mistaken for a player
   token. A physical game has 4 markers per player in these shapes.
@@ -125,7 +126,7 @@ about 27; long games run short of meeples, which pushes them to an end.
 
 A. **Longest-route points.** Decided 26 December: a cap of 6 centers and a cost by
    length (section 3; growth by extension only was dropped as confusing for players).
-   Still open: keep or drop the longest-route points. D042 route lengths
+   Decided the same day: keep the longest-route points. D042 route lengths
    (`tools/route_lengths.py`, 22,275 games replayed, 238,065 routes): 59% of routes
    had 3 centers, 37% had 4 and 4% had 5. The 5-center cap was rarely what stopped a
    route: a 5-center route was on offer for only 13% of declarations, and then 28%
@@ -140,10 +141,23 @@ B. **Main board route drawing (point 6).** Decided 26 December: keep the route l
    and add the shape markers on each route's centers, as in the route chooser, in both
    clients (the 3D view is web-only).
 
-F. **Too few meeples for a route's cost.** Decide what happens when the current hex
-   and its neighbours hold fewer meeples than the route costs: remove all with no
-   penalty (as for posts and upgrades), refuse the route, or another rule. Also: does
-   an extension pay for its whole length or only for the centers it adds? In D042's
+F. **Too few meeples.** Decided 26 December:
+   - A route or upgrade is always allowed. The player removes every meeple there is,
+     then pays for each meeple short with 2 common goods or 1 rare good, in any mix.
+     A player without enough goods pays all the goods they have, and the route or
+     upgrade still stands.
+   - This applies to upgrades and routes only. After a mancala move or a post (the
+     low-level actions) a shortfall is waived.
+   - An upgrade and the route declared with it are one removal (2 + the route's cost),
+     so one shortfall is paid.
+   - An extension pays for its whole length, like any route.
+   - The player chooses the goods (the goods popup, as for upgrade payments, in both
+     clients); the bots choose with a simple rule.
+   - Proposed settings: `traders_shortfall_common = 2`, `traders_shortfall_rare = 1`
+     (goods per missing meeple; 0 = waived) and
+     `traders_shortfall_actions = upgrade,route`.
+
+   In D042's
    games the route's required hex and its 6 neighbours held a median of 13–16
    meeples, and the proposed cost would have come up short in 0–8% of routes (8% for
    5-center routes after a mancala move). The traders rule removes about four times
@@ -162,10 +176,9 @@ E. **Bots' input for the new rules.** Whether the networks need a route-shape or
 
 ## Order of work
 
-1. Settle open questions A and F.
-2. Write the 0.9E01 rules document.
-3. Code the engine switches (Claude edits, Rob builds), with a check script per rule.
-4. Client support in web and pygame, each tested headlessly.
-5. Play test games with the 0.9E01 ini in both clients.
-6. Commit, tag `rules-0.9E01`, start E-series training: from scratch or from
+1. Write the 0.9E01 rules document.
+2. Code the engine switches (Claude edits, Rob builds), with a check script per rule.
+3. Client support in web and pygame, each tested headlessly.
+4. Play test games with the 0.9E01 ini in both clients.
+5. Commit, tag `rules-0.9E01`, start E-series training: from scratch or from
    heuristic pretraining (to decide then), since D checkpoints won't play the E rules.
