@@ -45,7 +45,7 @@ import pyspiel
 RE_KEY = re.compile(r"Actor (\d+), Game (\d+)")
 RE_PLAY = re.compile(r"Actor (\d+), Game (\d+), Move (\d+): Player (\d+) plays '([^']*)'")
 RE_SETUP = re.compile(r"Actor (\d+), Game (\d+): SETUP layout=(Setup_\d+) "
-                      r"(?:placement=\w+ )?tokens (.*)$")
+                      r"(?:rules=\S+ )?(?:placement=\w+ )?tokens (.*)$")
 RE_FINISHED = re.compile(r"Actor (\d+), Game (\d+): FINISHED in (\d+) moves.*?Reason: '([^']*)'")
 TIMEOUT_REASON = "Max game length"
 CURVE_EVERY = 50

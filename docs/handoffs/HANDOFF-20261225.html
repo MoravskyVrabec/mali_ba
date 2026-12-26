@@ -134,18 +134,20 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
 <main>
   <div class="eyebrow">Mali-Ba · handoff · 25 December 2026</div>
   <h1>Design decisions for rules 0.9E01, and the plan to get there</h1>
-  <p class="sub">Continues <a href="HANDOFF-20261223.html">the 23 December handoff</a>. Points 1–3 of the design discussion are now settled. This page records the decisions, the measurements behind them, and the plan for rules versions, git tags and the E training series.</p>
+  <p class="sub">Continues <a href="HANDOFF-20261223.html">the 23 December handoff</a>. Points 1–3 of the design discussion are now settled. This page records the decisions, the measurements behind them, and the plan for rules versions, git tags and the E training series. <strong>The roadmap for 0.9E01</strong>, with what each change needs and the open questions, is <a href="../design/ROADMAP-0.9E01.md"><code>docs/design/ROADMAP-0.9E01.md</code></a>.</p>
 
   <div class="status">
-    <h3>Where things stand (25 December)</h3>
+    <h3>Where things stand (25 December, evening)</h3>
     <ul>
-      <li>No code has changed since the 23 December handoff. All code is committed and pushed (latest <code>04e4f6c</code>). Only this handoff is new.</li>
-      <li>The design discussion settled points 1 (end of game), 2 (meeple removal) and 3 (a route cap). Points 4 and 5 were not discussed. Point 6 is mostly answered by the route shapes (<a href="#later">section 5</a>).</li>
-      <li>Next: rules document 0.8D for today's code (the last commit of the D series), then the 0.9E01 document, then code, then E-series training (<a href="#plan">section 6</a>).</li>
+      <li><strong>0.8D is finished</strong> and tagged <code>rules-0.8D</code> (the only tag; moved forward from <code>97ade79</code> today to the commit with this handoff). Everything is committed and pushed. Steps 1 and 2 of <a href="#plan">the plan</a> are done.</li>
+      <li>0.8D now also has (<a href="#added">section 0</a>): the rules document matching the engine; the ini switches <code>max_players</code>, <code>centers_per_player</code>, <code>max_centers_per_route</code>, <code>end_at_max_play_moves</code>, <code>rank_tie_scoring</code>, <code>max_active_routes</code> and <code>allow_route_extension</code>; a player-count choice in the lobby; a route chooser in both clients; region colours and route marker shapes in the ini; and the lobby's Human / AI Bot / Program Bot choice, set per player count in <code>[AIBots]</code>.</li>
+      <li>The design discussion settled points 1 (end of game), 2 (meeple removal) and 3 (a route cap). Points 4 and 5 were not discussed. Route growth by extension (beyond a fixed cap) is still to be explored before deciding.</li>
+      <li><strong>Next:</strong> discuss route growth by extension (roadmap, open question A), then write the 0.9E01 document and code it. See <a href="../design/ROADMAP-0.9E01.md">ROADMAP-0.9E01.md</a>.</li>
     </ul>
   </div>
 
-  <nav class="toc"><ol>
+  <nav class="toc"><ol start="0">
+    <li><a href="#added">Added to 0.8D today</a></li>
     <li><a href="#p1">Point 1: the end of the game</a></li>
     <li><a href="#p2">Point 2: people leave home to become traders</a></li>
     <li><a href="#p3">Point 3: at most four routes</a></li>
@@ -154,6 +156,22 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
     <li><a href="#plan">The plan: versions, git, training</a></li>
     <li><a href="#tools">Measurements and scripts</a></li>
   </ol></nav>
+
+  <h2 id="added">0. Added to 0.8D today <span class="tag good">done</span></h2>
+  <p>All at tag <code>rules-0.8D</code>. Each new rule switch is off at its 0.8D value, so the D series plays as before. -1 means "no limit" in every setting.</p>
+  <ul>
+    <li><strong>Rules document 0.8D</strong>: <code>docs/rules/Mali-ba rules (Mancala-style game)-0.8D.md</code>, with a settings table of every rule switch. Earlier versions (0.1–0.6 and 0.8) are in <code>docs/rules/archive/</code>.</li>
+    <li><strong>Players:</strong> <code>max_players = 3</code>; the lobby offers 2 to <code>max_players</code> players. <code>NumPlayers</code> stays the default and the training count.</li>
+    <li><strong>Routes:</strong> <code>max_centers_per_route = 5</code>, <code>centers_per_player = -1</code>, <code>max_active_routes = -1</code>, <code>allow_route_extension = false</code>. At the route limit, or with extension on, an offered route may replace one of the player's routes and take its place (and marker). No new phase, so the networks' inputs are unchanged.</li>
+    <li><strong>Game end and ties:</strong> <code>end_at_max_play_moves</code> (on for training; the game server turns it off), <code>rank_tie_scoring = full</code> (or <code>share</code>).</li>
+    <li><strong>Route chooser</strong> (web and pygame), in place of the route list: a copy of the board with regions coloured, a checkbox on each of your centers, shape markers for your routes, live checks, and Declare only for a route the engine offers. A give-up/extend toggle and route radios appear only when the limit or extension is on.</li>
+    <li><strong>Display settings:</strong> <code>[RegionColors]</code> <code>color1</code>–<code>color6</code>; <code>[Display] route_shapes = square,star,hexagon,triangle,circle,diamond</code> (circle late, so it isn't mistaken for a player token).</li>
+    <li><strong>AI Bot:</strong> <code>[AIBots]</code> <code>model_Np</code> and <code>sims_Np</code> per player count (3 players: D042, 300 sims; the others blank). The lobby offers Human, AI Bot and Program Bot, with AI Bot only where a model is set; the model and sims show beside it for now. pygame takes <code>ai</code> and <code>program</code> seat specs.</li>
+    <li><strong>Rules version:</strong> <code>rules_version = 0.8D</code> in <code>[GameSettings]</code>; the trainer writes <code>rules=0.8D</code> on every game's SETUP log line.</li>
+    <li><strong>Names:</strong> the web client's storage keys and the shell and environment variables use <code>mali_ba</code> (engine and Python class names and the training password are unchanged).</li>
+    <li><strong>Check scripts</strong> (all print OK on Rob's build): <code>check_center_cap</code>, <code>check_players</code>, <code>check_route_and_limit</code>, <code>check_rank_ties</code>, <code>check_route_options</code>. Run as <code>PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.check_…</code> from <code>open_spiel</code>.</li>
+    <li><strong>To try the route switches:</strong> start the server with <code>--rule max_active_routes=2 --rule allow_route_extension=true</code>. They haven't yet been tried in a played game.</li>
+  </ul>
 
   <h2 id="p1">1. Point 1: the end of the game <span class="tag good">decided 12-23</span></h2>
   <p>Unchanged since the 23 December handoff (section 5 there):</p>
@@ -209,9 +227,9 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
   <p>A "best N routes score" rule was dropped: "best" isn't one thing, because a route gives points for the regions it crosses, counts for the longest-route bonus, brings income and counts for the end conditions. Instead, the player chooses which routes to keep.</p>
   <div class="note"><p><strong>Rule:</strong> you may have at most 4 routes. When you declare a 5th, you first give up one of your 4. The route given up ends, but its posts and centers stay. Then the new route is checked and declared, so it may reuse the old route's centers. It still costs its +2 meeples. Removed meeples never return. You may later rebuild a route you gave up.</p></div>
   <ul>
-    <li><strong>Physical game:</strong> each player has 4 route markers in their colour, in four shapes (e.g. circle, square, triangle, diamond). A marker on each center shows which route it belongs to. A shared center can hold two or three shapes.</li>
+    <li><strong>Physical game:</strong> each player has 4 route markers in their colour, in four shapes (square, star, hexagon, triangle; circle is kept for later, so it isn't mistaken for a player token). A marker on each center shows which route it belongs to. A shared center can hold two or three shapes.</li>
     <li><strong>How often the cap would apply:</strong> in D042, the median player declared 3 routes. 22.6% of players declared more than 4, so about a third of games would see at least one forced swap, usually by the heaviest route builders.</li>
-    <li><strong>For the bots and clients:</strong> after declaring a 5th route, one choice of which of the 4 to give up. <code>DeleteTradeRoute</code> already exists in the engine.</li>
+    <li><strong>For the bots and clients:</strong> done in 0.8D. Each offered route at the limit names the route it replaces, so giving one up is part of the single declare action; the route chooser has the give-up toggle and route radios.</li>
   </ul>
   <h3>Extending a route <span class="tag good">decided</span></h3>
   <p>To the player, the route grows. In the code, the old route is removed and the new one is declared, so nothing should block it.</p>
@@ -221,9 +239,9 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
     <li>It costs +2 meeples, like any declaration.</li>
     <li>One route is extended at a time. A route that would contain two of your routes completely is not allowed, so routes can't be merged.</li>
   </ul>
-  <p><strong>Code needed:</strong> today the engine refuses extensions. A new route may share at most <code>max_shared_centers_between_routes = 2</code> centers with each of your routes, and every route has at least 3. Both places that check this must skip the route being extended: the route search (<code>mali_ba_state_trade.cc</code> around line 408, which otherwise never offers an extension) and <code>CreateTradeRoute</code> (around line 173, which removes the old route first).</p>
+  <p><strong>Done in 0.8D</strong> (<code>allow_route_extension</code>, off there): a route containing every center of exactly one of your routes is offered as its replacement. A route containing two of your routes is never offered, since it would share at least 3 centers with each. Original note: the engine refused extensions. A new route may share at most <code>max_shared_centers_between_routes = 2</code> centers with each of your routes, and every route has at least 3. Both places that check this must skip the route being extended: the route search (<code>mali_ba_state_trade.cc</code> around line 408, which otherwise never offers an extension) and <code>CreateTradeRoute</code> (around line 173, which removes the old route first).</p>
 
-  <h2 id="ini">4. New ini settings (proposed names)</h2>
+  <h2 id="ini">4. New ini settings (proposed names; see the roadmap for the current list)</h2>
   <p>Rob wants as much as possible switchable in the ini. The engine's built-in defaults keep today's rules, so the D-series logs still replay and D checkpoints still run on the same build. The 0.9E01 ini turns the new rules on. Comments go on their own lines.</p>
 <pre><code># rules version, also written on every game's SETUP line in the logs
 rules_version = 0.9E01
@@ -238,23 +256,23 @@ traders_remove_mancala_end = 1
 traders_remove_post = 2
 traders_remove_upgrade = 2
 traders_remove_route = 2
-# point 3: 0 = no limit
+# point 3: -1 = no limit (these two exist in 0.8D)
 max_active_routes = 4
 allow_route_extension = true</code></pre>
-  <p>Final names will be fixed when the code is written. Built-in defaults: <code>set_max_kinds = 0</code>, <code>sets_scored = 0</code>, <code>meeple_removal = classic</code>, <code>max_active_routes = 0</code>, <code>allow_route_extension = false</code>.</p>
+  <p>Final names will be fixed when the code is written. Built-in defaults: <code>set_max_kinds = 0</code>, <code>sets_scored = 0</code>, <code>meeple_removal = classic</code>, <code>max_active_routes = -1</code>, <code>allow_route_extension = false</code>.</p>
 
   <h2 id="later">5. Points 4–6</h2>
   <ul>
     <li><strong>4. The 3–4 networks idea</strong> <span class="tag bad">not discussed</span>. The 4-route cap with shapes covers part of it. Revisit after E01 if routes still dominate.</li>
     <li><strong>5. Re-measure the October numbers</strong> <span class="tag bad">not discussed</span>. They are better measured under 0.9E01 once self-play games exist (<code>replay_games.py</code> plus the scripts below).</li>
-    <li><strong>6. How the clients draw routes</strong> <span class="tag good">mostly settled</span>. Draw each route as its shape badge on its centers, matching the physical markers, rather than as a path. Both clients; the 3D view is web-only.</li>
+    <li><strong>6. How the clients draw routes</strong> <span class="tag good">mostly settled</span>. Draw each route as its shape badge on its centers, matching the physical markers, rather than as a path. Both clients; the 3D view is web-only. The route chooser does this already (0.8D); the main board still draws lines.</li>
   </ul>
 
   <h2 id="plan">6. The plan: rules versions, git and training</h2>
   <p>The aim: every set of rules has a matching rules document, ini, engine, clients and git tag, so you can return to any of them.</p>
   <ol class="steps">
-    <li><h3>Rules document 0.8D = today's code</h3><p>Update <code>docs/rules/Mali-ba rules (Mancala-style game)-0.8.md</code> to match the current engine and ini, and name it 0.8D. Claude lists every difference between document and code first; Rob decides each one. Fold in the items from TODO.md: Akan Kente cloth, Kru boat, the Timbuktu line, the end conditions, regions and coast, and the post-payment rule.</p></li>
-    <li><h3>Commit as the last commit of the D series, tag <code>rules-0.8D</code></h3><p>Code and document agree at this tag. Add <code>rules_version = 0.8D</code> to the ini at the same time. The interim tag <code>d-series-code</code> (on <code>3583ecc</code>, where the document is still out of date) is then removed or moved here. There is no 0.9D. After this the D document doesn't change.</p></li>
+    <li><h3>Rules document 0.8D = today's code <span class="tag good">done</span></h3><p>Update <code>docs/rules/Mali-ba rules (Mancala-style game)-0.8.md</code> to match the current engine and ini, and name it 0.8D. Claude lists every difference between document and code first; Rob decides each one. Fold in the items from TODO.md: Akan Kente cloth, Kru boat, the Timbuktu line, the end conditions, regions and coast, and the post-payment rule.</p></li>
+    <li><h3>Commit as the last commit of the D series, tag <code>rules-0.8D</code> <span class="tag good">done</span></h3><p>Done: <code>d-series-code</code> deleted. <code>rules_version = 0.8D</code> is in both ini files, and the trainer writes it on every SETUP log line as <code>rules=0.8D</code> (<code>replay_games.py</code> and <code>analyze_placements.py</code> read lines with or without it). Original plan: code and document agree at this tag. Add <code>rules_version = 0.8D</code> to the ini at the same time. The interim tag <code>d-series-code</code> (on <code>3583ecc</code>, where the document is still out of date) is then removed or moved here. There is no 0.9D. After this the D document doesn't change.</p></li>
     <li><h3>Copy to 0.9E01 and write in the new rules</h3><p>Points 1–3 above, including route extension once its details are confirmed. The name starts at E01 (no plain "0.9E"); later changes are E02, E03 and so on.</p></li>
     <li><h3>Code</h3><p>The engine switches (Claude edits, Rob builds). Client support in both web and pygame: removal picks, the route to give up, route shape badges and the new set scoring. Check scripts for each rule, tested headlessly in both clients. The trainer logs <code>rules_version</code>. The bots' input planes may need a route-shape layer; to check when coding.</p></li>
     <li><h3>Commit, tag <code>rules-0.9E01</code>, start E-series training</h3><p>The first series with: the coast, regions and centers changes; the income block really enforced in search; and the new rules. D checkpoints won't play the E rules correctly, so it may start from scratch or from heuristic pretraining (to decide then).</p></li>
@@ -265,8 +283,8 @@ allow_route_extension = true</code></pre>
   <ul>
     <li><code>drain.py</code>: counts mancala moves, posts, upgrades and routes per game straight from a training log, without the engine, and totals the removals for given X values. Its D042 output is in section 2.</li>
     <li><code>routes_pp.py</code>: counts routes declared per player per game. Its D042 output is in section 3.</li>
-    <li>Both are in the session scratchpad (<code>/tmp/claude-1000/s/633044446692/scratchpad/</code>), which may be cleared. Copy them into the repo if they're needed again.</li>
+    <li>Both are in <code>open_spiel/python/games/mali_ba/tools/</code>. Run them with a training log as the argument.</li>
   </ul>
 
-  <footer>Prepared 25 December 2026. Continues <a href="HANDOFF-20261223.html">HANDOFF-20261223</a>. TODO.md holds the running to-do list.</footer>
+  <footer>Prepared 25 December 2026; updated that evening when 0.8D was finished. The 0.9E01 roadmap is <a href="../design/ROADMAP-0.9E01.md">docs/design/ROADMAP-0.9E01.md</a>. Continues <a href="HANDOFF-20261223.html">HANDOFF-20261223</a>. TODO.md holds the running to-do list.</footer>
 </main>

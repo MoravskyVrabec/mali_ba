@@ -594,6 +594,16 @@ def _choose_placement(state, legal_actions, own_tokens, cities, timbuktu, temper
     return random.choices(cands, weights=weights)[0]
 
 
+def ini_rules_version(config_file):
+    """The ini's rules_version ("0.8D"), or None when the ini has none."""
+    try:
+        with open(config_file, encoding="utf-8") as f:
+            m = re.search(r"(?m)^\s*rules_version\s*=\s*(\S+)\s*$", f.read())
+        return m.group(1) if m else None
+    except (OSError, TypeError):
+        return None
+
+
 def actor_process(actor_id, game_params, args, job_queue, result_queue, games_per_actor,
                   arena=None, server_weights_queue=None, inference_slot=None):
     # --- (Delayed imports are the same and correct) ---
@@ -630,6 +640,10 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
     log(LogLevel.INFO, f"Actor {actor_id}: Initializing its game instance and model.")
     game = pyspiel.load_game(args.game_name, game_params)
     _place_cities, _place_timbuktu = _placement_cities(game)
+    # Written on every SETUP line, so a log says which rules its games were played under.
+    _rules_version = ini_rules_version(
+        (game_params.get('config_file') if isinstance(game_params, dict) else None)
+        or getattr(args, 'config_file', None))
 
     # Timbuktu-route distance for every player, the aux route target
     # (route_features.py). About 0.3 ms per move, so every step gets one.
@@ -840,7 +854,8 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
             # log relay drops such lines.
             log(LogLevel.INFO,
                 f"Actor {actor_id}, Game {episode_num}: SETUP layout={_setup_layout} "
-                f"placement={_placement} tokens "
+                + (f"rules={_rules_version} " if _rules_version else "")
+                + f"placement={_placement} tokens "
                 + " ".join(f"P{p}=" + ";".join(_setup_tokens.get(p, []))
                            for p in range(game.num_players())))
 

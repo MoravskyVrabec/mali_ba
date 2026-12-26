@@ -26,7 +26,7 @@ import re
 from collections import defaultdict
 from itertools import combinations
 
-RE_SETUP = re.compile(r'Game (\d+): SETUP layout=(\S+) (?:placement=(\w+) )?tokens (.*)$')
+RE_SETUP = re.compile(r'Game (\d+): SETUP layout=(\S+) (?:rules=\S+ )?(?:placement=(\w+) )?tokens (.*)$')
 RE_FINISHED = re.compile(r'Game (\d+): FINISHED in (\d+) moves\..*?Reason: \'([^\']*)\'.*?'
                          r'Final Returns: \[([^\]]+)\]')
 RE_COORD = re.compile(r'\((-?\d+),(-?\d+),(-?\d+)\)')
