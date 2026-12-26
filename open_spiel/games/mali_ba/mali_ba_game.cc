@@ -486,6 +486,10 @@ namespace open_spiel
                     most < 0 ? kMaxHexes : std::max(rules_.min_hexes_for_trade_route, most);
             }
             rules_.max_shared_centers_between_routes = get_effective_param("max_shared_centers_between_routes", 2);
+            rules_.max_active_routes = get_effective_param("max_active_routes", -1);
+            if (rules_.max_active_routes == 0)
+                SpielFatalError("max_active_routes must be -1 (no limit) or at least 1");
+            rules_.allow_route_extension = get_effective_param("allow_route_extension", false);
 
             rules_.end_game_cond_num_routes = get_effective_param("end_game_cond_num_routes", -1);
             rules_.end_game_cond_num_rare_goods = get_effective_param("end_game_cond_num_rare_goods", 5);

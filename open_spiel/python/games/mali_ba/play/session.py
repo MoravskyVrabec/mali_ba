@@ -42,7 +42,9 @@ import time
 
 from mali_ba.play.bots import make_bot
 from mali_ba.play.describe import common_goods_list, describe_action, parse_hex, rare_goods_list
-from mali_ba.play.goods import GoodsSummarizer, annotate_choices, read_rules, regions_from_ini
+from mali_ba.play.goods import (DEFAULT_REGION_COLORS, GoodsSummarizer, annotate_choices,
+                                 read_rules, region_colors_from_ini, regions_from_ini,
+                                 route_rules_from_ini)
 
 
 class IllegalMove(ValueError):
@@ -79,6 +81,10 @@ def board_config(game, config_file=None):
     regions, source = _regions(g), "engine"
     if not regions and config_file:
         regions, source = regions_from_ini(config_file), "ini"
+    # Each region's colour: the ini's [RegionColors], else the default palette in order.
+    colors = region_colors_from_ini(config_file) if config_file else {}
+    for i, r in enumerate(regions):
+        r["color"] = colors.get(r["id"], DEFAULT_REGION_COLORS[i % len(DEFAULT_REGION_COLORS)])
     return {
         "grid_radius": g.get_grid_radius(),
         "valid_hexes": sorted([h.x, h.y, h.z] for h in g.get_valid_hexes()),
@@ -91,6 +97,8 @@ def board_config(game, config_file=None):
         "post_types": {"1": "post", "2": "center"},
         "map_rect": MAP_RECT,
         "regions": regions,
+        # What the route chooser checks a route against, and its marker shapes.
+        "route_rules": route_rules_from_ini(config_file or ""),
         # "ini" until the engine is built with its region bindings (5d65fc7); same regions
         "regions_source": source if regions else None,
     }
@@ -241,9 +249,14 @@ class GameSession:
     def _add_route_hexes(self, moves, sj):
         """Each DeclareRoute_k names the k-th route the engine found. Its hexes come from
         the engine itself: apply the move to a copy of the state and read the new route
-        from the copy's JSON. (About 0.25 ms per option.)"""
+        from the copy's JSON. (About 0.25 ms per option.) "replaces": the index, among the
+        player's active routes in order, of the route it gives up or extends (a route
+        limit, or extension), else None."""
         import pyspiel
-        before = {r["id"] for r in sj.get("tradeRoutes", [])}
+        routes = sj.get("tradeRoutes", [])
+        before = {r["id"] for r in routes}
+        seat = self.current_seat()
+        mine = [r["id"] for r in routes if r["owner"] == seat and r.get("active", True)]
         for m in moves:
             if m["kind"] != "declare_route":
                 continue
@@ -255,11 +268,15 @@ class GameSession:
                 continue
             hexes = [[int(v) for v in h.split(",")] for h in new[0]["hexes"]]
             cities = [self._city_names[tuple(h)] for h in hexes if tuple(h) in self._city_names]
+            after_ids = {r["id"] for r in after}
+            gone = [i for i, rid in enumerate(mine) if rid not in after_ids]
             m["hexes"] = hexes
             m["cities"] = cities
+            m["replaces"] = gone[0] if gone else None
             where = (" - ".join(cities) if len(cities) > 1 else f"through {cities[0]}" if cities
                      else f"from ({new[0]['hexes'][0]}) to ({new[0]['hexes'][-1]})")
-            m["label"] = f"Route {where} ({len(hexes)} hexes)"
+            m["label"] = (f"Route {where} ({len(hexes)} hexes)"
+                          + (f", replacing route {gone[0] + 1}" if gone else ""))
 
     def result(self):
         """None while playing; then winner (None if the move cap ended it), reason,

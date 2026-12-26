@@ -20,6 +20,7 @@ each pass takes one of every distinct good still held and scores the size of tha
 duplicate that only sits in a small set's top layer, more for the last of a kind).
 """
 import configparser
+import re
 
 SET_POINTS = {1: 1, 2: 3, 3: 6, 4: 11, 5: 19, 6: 30, 7: 45, 8: 60, 9: 75, 10: 90, 11: 110}
 SET_BONUS_PER_KIND = 20      # each kind beyond 11 in one set
@@ -66,6 +67,72 @@ def read_rules(config_file):
             # The engine reads end_game_req_num_routes (default 2); ini files before
             # 2026-12-25 misspelled it end_game_req_numroutes, which the engine ignored.
             "routes_needed": int(get("end_game_req_num_routes", "2"))}
+
+
+# Default region colours, by region (1st, 2nd, ...): colour-blind-safe (Okabe-Ito), with
+# yellow late since it is close to the playable-hex highlight. The ini's [RegionColors]
+# (color1 = #E69F00, ...; keyed by region number) overrides them.
+DEFAULT_REGION_COLORS = ["#E69F00", "#56B4E9", "#009E73", "#CC79A7", "#0072B2", "#D55E00",
+                         "#F0E442", "#999933"]
+
+
+def region_colors_from_ini(config_file):
+    """{region id: "#rrggbb"} from the ini's [RegionColors] colorN lines (bad values are
+    skipped). No inline comments here: the values themselves start with "#"."""
+    cp = configparser.ConfigParser(inline_comment_prefixes=None, strict=False,
+                                   interpolation=None)
+    try:
+        cp.read(config_file)
+        items = cp.items("RegionColors")
+    except (configparser.Error, OSError, KeyError):
+        return {}
+    out = {}
+    for k, v in items:
+        v = v.strip()
+        if k.startswith("color") and k[5:].isdigit() and re.fullmatch(r"#[0-9A-Fa-f]{6}", v):
+            out[int(k[5:])] = v.upper()
+    return out
+
+
+# Route marker shapes, one per route of a player in order (the route chooser and, later,
+# the board); the ini's [Display] route_shapes overrides them. Routes past the list are
+# numbered instead.
+DEFAULT_ROUTE_SHAPES = ["square", "star", "hexagon", "triangle", "circle", "diamond"]
+ROUTE_SHAPES = set(DEFAULT_ROUTE_SHAPES)
+
+
+def route_rules_from_ini(config_file):
+    """The route rules a front end checks a route against while it is built, from the
+    ini's [Rules] (each default is the engine's): min/max centers in a route (max -1 = no
+    limit), most centers shared with each of the player's routes, most routes per player
+    (-1 = no limit) and whether routes may be extended; and the marker shapes."""
+    cp = configparser.ConfigParser(inline_comment_prefixes=("#",), strict=False,
+                                   interpolation=None)
+    try:
+        cp.read(config_file)
+    except (configparser.Error, OSError):
+        pass
+
+    def get(section, key, default):
+        try:
+            return cp.get(section, key).strip()
+        except (configparser.Error, KeyError):
+            return default
+
+    def num(key, default):
+        try:
+            return int(get("Rules", key, str(default)))
+        except ValueError:
+            return default
+    shapes = [t.strip().lower() for t in get("Display", "route_shapes", "").split(",") if t.strip()]
+    shapes = [t for t in shapes if t in ROUTE_SHAPES] or list(DEFAULT_ROUTE_SHAPES)
+    lo = num("min_hexes_for_trade_route", 3)
+    hi = num("max_centers_per_route", 5)
+    return {"min_centers": lo, "max_centers": -1 if hi < 0 else max(lo, hi),
+            "max_shared": num("max_shared_centers_between_routes", 2),
+            "max_routes": num("max_active_routes", -1),
+            "extension": get("Rules", "allow_route_extension", "false").lower() == "true",
+            "shapes": shapes}
 
 
 def regions_from_ini(config_file):

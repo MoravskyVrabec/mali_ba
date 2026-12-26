@@ -210,6 +210,14 @@ namespace mali_ba
         bool CreateTradeRoute(const std::vector<HexCoord>& hexes, PlayerColor player);
         // bool UpdateTradeRoute(int route_id, const std::vector<HexCoord>& hexes);
         bool DeleteTradeRoute(int route_id);
+        // The routes the player may declare through includes_hex (the route phase's
+        // options, DeclareRoute_i = the i-th). With no route limit and no extension these
+        // are FindPossibleTradeRoutes' routes, in its order, replacing nothing.
+        std::vector<RouteOption> FindRouteOptions(PlayerColor player, const HexCoord& includes_hex) const;
+        bool HasRouteOptions() const;
+        // Declare a route option: a new route, or one that takes the place (and the
+        // position in the route list, so front ends keep its marker) of the route it replaces.
+        bool DeclareRouteOption(const RouteOption& option, PlayerColor player);
 
         // Public helper methods like HasTokenAt, CountTokensAt
         bool CanTakeIncome() const;

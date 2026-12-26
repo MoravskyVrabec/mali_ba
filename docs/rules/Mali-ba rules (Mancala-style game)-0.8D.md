@@ -180,6 +180,8 @@ These settings in `mali_ba.ini` give the rules above. Other values were added so
 | `posts_per_player`, `centers_per_player` | 5, -1 | trading posts per player; most trading centers (-1 = no limit) |
 | `min_hexes_for_trade_route`, `max_centers_per_route` | 3, 5 | fewest and most trading centers in a route (-1 = no limit) |
 | `max_shared_centers_between_routes` | 2 | most centers two of a player's routes may share |
+| `max_active_routes` | -1 | most active routes per player (-1 = no limit); at the limit a new route replaces one |
+| `allow_route_extension` | false | true: a route holding all of one of your routes' centers, and more, may replace it |
 | `upgrade_cost_common`, `upgrade_cost_rare` | 3, 1 | the cost of an upgrade |
 | `starting_common_goods_by_seat` | 0,1,2 | starting common goods by seat |
 | `serpentine_token_placement` | true | token placement order |
@@ -190,5 +192,7 @@ These settings in `mali_ba.ini` give the rules above. Other values were added so
 | `end_game_cond_timbuktu_to_coast` | true | condition 2b |
 | `end_game_finish_round` | false | false: the game ends as soon as a condition is met |
 | `rank_tie_scoring` | full | ties in route length and region control, as described above |
+
+Display only (the game server's clients): `[RegionColors]` `colorN` sets region N's colour, and `[Display]` `route_shapes` the markers for each player's routes in the route chooser.
 
 Training only, not part of the rules: `block_consecutive_income` (bots may not take income twice in a row) and `end_at_max_play_moves` with `max_play_moves` (a training game stops after 500 moves). The game server turns both off for human players.

@@ -486,7 +486,7 @@ namespace open_spiel
                     result.actions.push_back(kPassAction); // Decline / End Turn
                     
                     // Generate valid routes originating from `last_action_hex_`
-                    auto possible_routes = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
+                    auto possible_routes = FindRouteOptions(current_player_color_, last_action_hex_);
                     for (size_t i = 0; i < std::min(possible_routes.size(), (size_t)300); ++i) {
                         result.actions.push_back(kRouteBase + i);
                         result.counts.trade_route_create_moves++;
@@ -969,8 +969,7 @@ namespace open_spiel
             UpgradeTradingPost(pending_upgrade_hex_, current_player_color_);
             last_action_hex_ = pending_upgrade_hex_;
             upgrade_common_paid_ = 0;
-            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-            if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
         }
 
         // Income as the rules give it, for a seat that chooses its own goods. Sources with
@@ -1225,8 +1224,7 @@ namespace open_spiel
                         ApplyTradingPostUpgrade(last_action_hex_);
 
                         {
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                            if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         }
                     }
                     else if (action >= kMancalaStartBase && action < kUpgradeBase) {
@@ -1262,8 +1260,7 @@ namespace open_spiel
                         meeples_in_hand_.clear();
                         last_action_hex_ = current_mancala_hex_;
                         if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                            if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         } else {
                             current_phase_ = Phase::kOptionalPost;
                         }
@@ -1288,8 +1285,7 @@ namespace open_spiel
                         // Token is boxed in: stay on current hex.
                         last_action_hex_ = current_mancala_hex_;
                         if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                            if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         } else {
                             current_phase_ = Phase::kOptionalPost;
                         }
@@ -1303,8 +1299,7 @@ namespace open_spiel
                     last_action_hex_ = current_mancala_hex_;
 
                     if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                        if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                        if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                     } else {
                         current_phase_ = Phase::kOptionalPost;
                     }
@@ -1313,14 +1308,12 @@ namespace open_spiel
 
                 case Phase::kOptionalPost: {
                     if (action == kPassAction) {
-                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                        if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                        if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                     } else if (action == kPlacePostAction) {
                         if (!GetMeeplesAt(last_action_hex_).empty()) {
                             RemoveMeepleAt(last_action_hex_, 0);
                             AddTradingPost(last_action_hex_, current_player_color_, TradePostType::kPost);
-                            auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                            if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                         } else {
                             current_phase_ = Phase::kOptionalPostPayment;
                         }
@@ -1336,8 +1329,7 @@ namespace open_spiel
                     AddTradingPost(last_action_hex_, current_player_color_, TradePostType::kPost);
                     
                     {
-                        auto possible = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                        if (possible.empty()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                        if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
                     }
                     break;
                 }
@@ -1345,11 +1337,11 @@ namespace open_spiel
                 case Phase::kOptionalRoute: {
                     if (action != kPassAction) {
                         int route_id = action - kRouteBase;
-                        auto possible_routes = FindPossibleTradeRoutes(current_player_color_, true, &last_action_hex_, GetGame()->GetRules().max_centers_per_route);
-                        
+                        auto possible_routes = FindRouteOptions(current_player_color_, last_action_hex_);
+
                         // Safety check in case heuristic route building mismatches
                         if (route_id < possible_routes.size()) {
-                            CreateTradeRoute(possible_routes[route_id], current_player_color_);
+                            DeclareRouteOption(possible_routes[route_id], current_player_color_);
                         }
                     }
                     

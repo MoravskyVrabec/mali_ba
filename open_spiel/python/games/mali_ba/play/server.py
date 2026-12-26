@@ -119,6 +119,37 @@ def _model_spec(model_id):
     raise HTTPException(400, f"unknown model {model_id!r}; see /api/models")
 
 
+def ai_bots():
+    """The "AI Bot" for each player count, from the ini's [AIBots] section (model_Np,
+    sims_Np): {N: {"model", "sims"}}. A count with no model, or one naming a model not
+    found in models_dir, has no entry, and the lobby offers no AI Bot for it."""
+    import configparser
+    cp = configparser.ConfigParser(inline_comment_prefixes=("#", ";"), strict=False,
+                                   interpolation=None)
+    try:
+        cp.read(SETTINGS["config_file"], encoding="utf-8")
+    except (configparser.Error, OSError):
+        return {}
+    sec = cp["AIBots"] if cp.has_section("AIBots") else {}
+    known = {m["id"] for m in list_models()}
+    fewest, most, _ = player_limits()
+    out = {}
+    for n in range(fewest, most + 1):
+        model = (sec.get(f"model_{n}p") or "").strip()
+        if not model:
+            continue
+        if model not in known:
+            print(f"[AIBots] model_{n}p = {model}: no such model in {SETTINGS['models_dir']}; "
+                  f"no AI Bot for {n}-player games")
+            continue
+        try:
+            sims = int((sec.get(f"sims_{n}p") or "").strip() or DEFAULT_SIMS)
+        except ValueError:
+            sims = DEFAULT_SIMS
+        out[n] = {"model": model, "sims": max(1, min(SETTINGS["max_sims"], sims))}
+    return out
+
+
 # ---- games -----------------------------------------------------------------------
 
 class Game:
@@ -150,8 +181,10 @@ GAMES = {}
 class SeatSpec(BaseModel):
     type: str                       # "human" | "heuristic" | "network"
     name: str | None = None         # humans: a display name (optional)
-    model: str | None = None        # network: a model id from /api/models, e.g. "D039"
-    sims: int | None = None         # network: simulations per decision (default 300)
+    model: str | None = None        # network: a model id from /api/models, e.g. "D039";
+                                    # none: the ini's AI Bot for this player count
+    sims: int | None = None         # network: simulations per decision (default: the
+                                    # AI Bot's, or 300 with a named model)
 
 
 class CreateGame(BaseModel):
@@ -173,7 +206,8 @@ def info():
     return {"protocol": PROTOCOL, "default_sims": DEFAULT_SIMS, "max_sims": SETTINGS["max_sims"],
             "num_seats": _game().num_players(), "min_players": player_limits()[0],
             "max_players": player_limits()[1], "config_file": os.path.basename(SETTINGS["config_file"]),
-            "rules": SETTINGS.get("rules", {}), "client_version": client_version()}
+            "rules": SETTINGS.get("rules", {}), "client_version": client_version(),
+            "ai_bots": {str(n): b for n, b in ai_bots().items()}}
 
 
 def client_version():
@@ -273,11 +307,18 @@ async def create_game(req: CreateGame):
     fewest, most, trained = player_limits()
     if not fewest <= len(req.seats) <= most:
         raise HTTPException(400, f"a game has {fewest} to {most} players; got {len(req.seats)} seats")
+    n = len(req.seats)
+    bot = ai_bots().get(n)
     # A network's input has planes per player, so it only reads games with the player
-    # count it was trained for (the ini's NumPlayers).
-    if len(req.seats) != trained and any(sp.type == "network" for sp in req.seats):
-        raise HTTPException(400, f"AI bots play only {trained}-player games; "
-                                 "use program bots for other player counts")
+    # count it was trained for. A network seat without a model is the ini's AI Bot for
+    # this player count ([AIBots]); naming a model (the pygame client's D039@100) is for
+    # development and is held to the ini's NumPlayers.
+    if any(sp.type == "network" and not sp.model for sp in req.seats) and not bot:
+        raise HTTPException(400, f"no AI Bot is set for {n}-player games ([AIBots] model_{n}p "
+                                 "in the ini); use program bots")
+    if n != trained and any(sp.type == "network" and sp.model for sp in req.seats):
+        raise HTTPException(400, f"named models play only {trained}-player games; "
+                                 "use AI Bot or program bots for other player counts")
     seats = []
     for sp in req.seats:
         if sp.type == "human":
@@ -285,10 +326,9 @@ async def create_game(req: CreateGame):
         elif sp.type == "heuristic":
             seats.append({"type": "heuristic"})
         elif sp.type == "network":
-            if not sp.model:
-                raise HTTPException(400, "a network seat needs a model")
-            path, rel = _model_spec(sp.model)
-            sims = DEFAULT_SIMS if sp.sims is None else sp.sims
+            model = sp.model or bot["model"]
+            path, rel = _model_spec(model)
+            sims = sp.sims if sp.sims is not None else (DEFAULT_SIMS if sp.model else bot["sims"])
             if not 1 <= sims <= SETTINGS["max_sims"]:
                 raise HTTPException(400, f"sims must be 1..{SETTINGS['max_sims']}")
             seats.append({"type": "network", "weights": path, "sims": sims, "mover_relative": rel})

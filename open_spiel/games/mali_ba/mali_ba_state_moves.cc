@@ -802,8 +802,7 @@ namespace open_spiel
                     }
 
                     // Fetch the candidate paths so we can inspect each route's hexes and cities.
-                    auto possible_routes = FindPossibleTradeRoutes(
-                        current_player_color_, true, last_action_hex_, GetGame()->GetRules().max_centers_per_route);
+                    auto possible_routes = FindRouteOptions(current_player_color_, last_action_hex_);
 
                     for (Action action : actions) {
                         if (action == kPassAction) {
@@ -820,7 +819,7 @@ namespace open_spiel
                             int overlap_hexes = 0;
 
                             if (route_idx < (int)possible_routes.size()) {
-                                for (const auto& rhex : possible_routes[route_idx]) {
+                                for (const auto& rhex : possible_routes[route_idx].hexes) {
                                     total_hexes++;
                                     if (hexes_in_existing_routes.count(rhex))
                                         overlap_hexes++;

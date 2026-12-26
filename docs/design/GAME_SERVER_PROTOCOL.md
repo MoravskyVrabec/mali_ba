@@ -65,12 +65,17 @@ All bodies are JSON. Errors return a 4xx status with `{"detail": "..."}`.
 ```json
 {"protocol": 2, "default_sims": 300, "max_sims": 1600, "num_seats": 3,
  "min_players": 2, "max_players": 3, "config_file": "play_mali_ba.ini", "rules": {"block_consecutive_income": "false"},
- "client_version": "7d65d11413ed"}
+ "client_version": "7d65d11413ed", "ai_bots": {"3": {"model": "D042", "sims": 300}}}
 ```
 
 `num_seats` is the ini's `NumPlayers`: the default player count, and the count the
 network bots were trained for. A game may have `min_players` (2) to `max_players` (the
 ini's `max_players`) seats.
+
+`ai_bots` is the AI Bot for each player count (a string key), from the ini's `[AIBots]`
+`model_Np` and `sims_Np`. A count is missing when the ini sets no model for it, or names
+one not in `--models_dir` (the server prints a warning); the lobby then offers no AI Bot
+for games of that size.
 
 `client_version` fingerprints the web client's files (play/web/, not vendor/). The page
 served at `/` carries the version it was served with; the web client reloads itself when
@@ -87,8 +92,11 @@ tab never keeps running an old client after an update.
  "post_types": {"1": "post", "2": "center"},
  "map_rect": [-11.214, -7.147, 21.824, 16.034],
  "map_url": "/api/map",
- "regions": [{"id": 1, "name": "Desert West", "hexes": [[-5, 0, 5], ...]}, ...],
+ "regions": [{"id": 1, "name": "Desert West", "color": "#E69F00", "hexes": [[-5, 0, 5], ...]}, ...],
  "regions_source": "engine",
+ "route_rules": {"min_centers": 3, "max_centers": 5, "max_shared": 2, "max_routes": -1,
+                 "extension": false,
+                 "shapes": ["circle", "square", "triangle", "diamond", "star", "hexagon"]},
  "card_urls": {"Camels": "/api/card/Camels", "Cassava/peanuts": "/api/card/Cassava%2Fpeanuts", ...}}
 ```
 `card_urls` maps each good that has a card picture to its image (`GET /api/card/{good}`,
@@ -97,6 +105,15 @@ mali_ba repo's `assets/Common (card images)/` and `assets/Rare (card images)/` (
 `--cards_dir` points elsewhere), named `Culture - Good.jpg` with `_` for a `/` in the
 good's name. A good with no picture is missing from `card_urls`; the clients then draw a
 plain card with its name.
+Each region's `color` comes from the ini's `[RegionColors]` (`colorN = #RRGGBB` for region
+N), else a default colour-blind-safe palette in order.
+`route_rules` is what the route chooser checks a route against as it is built, from the
+ini's `[Rules]` (each default is the engine's): `min_centers` and `max_centers` (-1 = no
+limit) centers in a route, `max_shared` (most centers shared with each of the player's
+routes), `max_routes` (`max_active_routes`; -1 = no limit) and `extension`
+(`allow_route_extension`); and `shapes`, the markers for a player's routes in the order
+they were declared (the ini's `[Display]` `route_shapes`). The engine's offered routes
+stay the final word: the clients enable Declare only for one of them.
 `regions` comes from the engine (the hexes each region holds, as used in scoring). With
 an engine built before the region bindings (19 October 2026) the server reads the same
 regions from the ini instead, and `regions_source` is `"ini"`.
@@ -120,14 +137,18 @@ indexes into `meeple_colors`, and a trade post's `type` is a key of `post_types`
  "seed": 7,
  "bot_delay": 0.0}
 ```
-- `type` is `human`, `network` (needs `model`; `sims` defaults to 300) or `heuristic`.
+- `type` is `human`, `network` or `heuristic` (the lobby's Human, AI Bot and Program
+  Bot). A `network` seat without `model` is the AI Bot: the model and sims the ini's
+  `[AIBots]` sets for this player count (`model_Np`, `sims_Np`; `ai_bots` in
+  `/api/info`), or 400 if it sets none. Naming a `model` (`sims` defaults to 300) is for
+  development, such as the pygame client's `D039@100`.
 - `seed` (optional) fixes the board layout and token draws.
 - `bot_delay` sets the minimum seconds between bot moves (0 to 10), so people can follow
   an all-bot game.
 - The number of seats is the game's player count: `min_players` to `max_players` from
-  `/api/info`, or 400. Network seats are allowed only when it equals `num_seats`, since a
-  network's input has planes per player and reads only games with the player count it
-  was trained for (400 otherwise). Heuristic and human seats work at any count. The
+  `/api/info`, or 400. A network's input has planes per player, so it reads only games
+  with the player count it was trained for: the AI Bot is set per player count, and a
+  named model is allowed only when the count equals `num_seats` (400 otherwise). Heuristic and human seats work at any count. The
   server loads other counts from a copy of the ini with `NumPlayers` (and `player_types`)
   changed, written next to `play_mali_ba.ini`.
 
@@ -247,7 +268,7 @@ The engine splits a turn into single decisions. Each legal move carries a `kind`
 | `pay_good` | `PayGood_k` (for a post, or one of an upgrade's common goods) | `good`, `spend_cost` |
 | `pay_rare` | `PayRare_k` (an upgrade paid with one rare good) | `good`, `spend_cost` |
 | `upgrade` | `UpgradePost_(x,y,z)` | `hex` |
-| `declare_route` | `DeclareRoute_k` | `route_index`, `hexes` (the route, in order), `cities` (the cities on it) |
+| `declare_route` | `DeclareRoute_k` | `route_index`, `hexes` (the route, in order), `cities` (the cities on it), `replaces` (the index, among the player's active routes in order, of the route it gives up at the route limit or extends; else `null`; the new route takes that route's place) |
 | `take_income` | `TakeIncome` | |
 | `income_choice` | `IncomeChoice_<center\|post>_(x,y,z)_<rare=…\|common=…>` | `source`, `source_hex`, `gain`, `set_gain` |
 | `pass` | `Pass` (decline a post or route, or end a mancala) | |

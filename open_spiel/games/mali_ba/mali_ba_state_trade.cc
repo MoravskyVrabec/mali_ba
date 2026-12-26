@@ -4,6 +4,8 @@
 #include "open_spiel/games/mali_ba/mali_ba_state.h"
 #include "open_spiel/games/mali_ba/mali_ba_game.h"
 
+#include <algorithm>
+#include <set>
 #include <string>
 #include <vector>
 #include <map>
@@ -259,6 +261,88 @@ bool Mali_BaState::DeleteTradeRoute(int route_id) {
     
     trade_routes_.erase(it);
     LOG_INFO("Trade route deleted successfully");
+    return true;
+}
+
+// The route phase's options. With a route limit or extension, a route that breaks the
+// shared-centers (or duplicate) rule against exactly one of the player's routes may
+// replace that route: at the limit (giving it up), or as an extension when it holds all
+// of that route's centers and more. At the limit, any other route replaces one route of
+// the player's choice (one option per route).
+std::vector<RouteOption> Mali_BaState::FindRouteOptions(PlayerColor player, const HexCoord& includes_hex) const {
+    const GameRules& rules = GetGame()->GetRules();
+    std::vector<RouteOption> out;
+    if (rules.max_active_routes < 0 && !rules.allow_route_extension) {
+        for (auto& hexes : FindPossibleTradeRoutes(player, true, &includes_hex, rules.max_centers_per_route))
+            out.push_back({std::move(hexes), -1});
+        return out;
+    }
+    std::vector<const TradeRoute*> mine;
+    for (const auto& r : trade_routes_)
+        if (r.owner == player && r.active) mine.push_back(&r);
+    const bool at_limit = rules.max_active_routes >= 0 &&
+                          static_cast<int>(mine.size()) >= rules.max_active_routes;
+    auto all_centers = [&](const std::vector<HexCoord>& hexes) {
+        for (const auto& hex : hexes) {
+            auto it = trade_posts_locations_.find(hex);
+            if (it == trade_posts_locations_.end() ||
+                std::none_of(it->second.begin(), it->second.end(), [&](const TradePost& p) {
+                    return p.owner == player && p.type == TradePostType::kCenter; }))
+                return false;
+        }
+        return true;
+    };
+    for (auto& hexes : FindPossibleTradeRoutes(player, false, &includes_hex, rules.max_centers_per_route)) {
+        if (static_cast<int>(hexes.size()) < rules.min_hexes_for_trade_route || !all_centers(hexes)) continue;
+        const std::set<HexCoord> chosen(hexes.begin(), hexes.end());
+        std::vector<const TradeRoute*> broken, contained;   // rule broken against; held entirely
+        for (const TradeRoute* r : mine) {
+            int shared = 0;
+            for (const auto& hex : r->hexes) shared += chosen.count(hex);
+            const bool same = shared == static_cast<int>(hexes.size()) && r->hexes.size() == hexes.size();
+            if (same || (rules.max_shared_centers_between_routes >= 0 &&
+                         shared > rules.max_shared_centers_between_routes))
+                broken.push_back(r);
+            if (shared == static_cast<int>(r->hexes.size()) && hexes.size() > r->hexes.size())
+                contained.push_back(r);
+        }
+        auto extends = [&](const TradeRoute* r) {
+            return rules.allow_route_extension &&
+                   std::find(contained.begin(), contained.end(), r) != contained.end();
+        };
+        if (broken.empty()) {
+            if (at_limit) {
+                for (const TradeRoute* r : mine) out.push_back({hexes, r->id});
+            } else {
+                out.push_back({hexes, -1});
+                for (const TradeRoute* r : contained)
+                    if (extends(r)) out.push_back({hexes, r->id});
+            }
+        } else if (broken.size() == 1 && (at_limit || extends(broken[0]))) {
+            out.push_back({hexes, broken[0]->id});
+        }
+    }
+    return out;
+}
+
+bool Mali_BaState::HasRouteOptions() const {
+    return !FindRouteOptions(current_player_color_, last_action_hex_).empty();
+}
+
+bool Mali_BaState::DeclareRouteOption(const RouteOption& option, PlayerColor player) {
+    if (option.replaces < 0) return CreateTradeRoute(option.hexes, player);
+    auto it = std::find_if(trade_routes_.begin(), trade_routes_.end(),
+                           [&](const TradeRoute& r) { return r.id == option.replaces; });
+    if (it == trade_routes_.end()) return CreateTradeRoute(option.hexes, player);
+    const size_t pos = static_cast<size_t>(it - trade_routes_.begin());
+    const TradeRoute old = *it;
+    trade_routes_.erase(it);
+    if (!CreateTradeRoute(option.hexes, player)) {
+        trade_routes_.insert(trade_routes_.begin() + pos, old);
+        return false;
+    }
+    // The new route (last) takes the replaced route's place in the list.
+    std::rotate(trade_routes_.begin() + pos, trade_routes_.end() - 1, trade_routes_.end());
     return true;
 }
 

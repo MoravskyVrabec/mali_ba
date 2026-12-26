@@ -244,6 +244,15 @@ namespace open_spiel
       bool active;
     };
 
+    // One route the player may declare (DeclareRoute_i is the i-th option): its hexes,
+    // and the id of the player's route it replaces (given up at the route limit, or
+    // extended), or -1.
+    struct RouteOption
+    {
+      std::vector<HexCoord> hexes;
+      int replaces = -1;
+    };
+
     struct TradePost
     {
       PlayerColor owner = PlayerColor::kEmpty;
@@ -391,6 +400,12 @@ namespace open_spiel
       // Most trading centers in one trade route (0.8D: 5, as the engine always had).
       int max_centers_per_route = 5;
       int max_shared_centers_between_routes = 2;
+      // Most active trade routes per player; -1 = no limit (0.8D). At the limit, a new
+      // route replaces (gives up) one of the player's routes.
+      int max_active_routes = -1;
+      // A route that holds every center of one of the player's routes, and more, may
+      // extend it: the new route replaces that one (off in 0.8D).
+      bool allow_route_extension = false;
       bool free_action_trade_routes = false;  // Default to declare route = standalone action
 
       // End Game Trigger Rules

@@ -3,9 +3,9 @@
 It holds no rules. It draws the board the server sends, highlights the hexes of the legal
 moves, and sends the one you pick. The board drawing is the existing ui/visualizer_drawing.
 
-  # a new game: you against D039 and the heuristic
-  python -m mali_ba.play.pygame_client --new human,D039,heuristic
-  # several humans at this one screen (hot seat)
+  # a new game: you against the AI Bot and a program bot
+  python -m mali_ba.play.pygame_client --new human,ai,program
+  # several humans at this one screen (hot seat), against a named model at 100 sims
   python -m mali_ba.play.pygame_client --new human,human,D039@100 --hotseat
   # join a game someone else created / watch one
   python -m mali_ba.play.pygame_client --join GAME_ID [--seat 1] --name Alice
@@ -13,8 +13,9 @@ moves, and sends the one you pick. The board drawing is the existing ui/visualiz
   # three bots, one move a second
   python -m mali_ba.play.pygame_client --new D040,D039,heuristic --bot_delay 1
 
-Seat specs: human[:name], heuristic, or a model id from /api/models with an optional
-@sims (D039@100). --server defaults to http://127.0.0.1:8765; for another machine give
+Seat specs: human[:name]; ai, the AI Bot (the model and sims the ini's [AIBots] sets
+for the game's player count); program (or heuristic), the program bot; or, for
+development, a model id from /api/models with an optional @sims (D039@100). --server defaults to http://127.0.0.1:8765; for another machine give
 its address, e.g. http://192.168.0.10:8765 or its Tailscale name.
 
 Needs only pygame and websockets plus the mali_ba package (PYTHONPATH=open_spiel/python/games);
@@ -32,7 +33,11 @@ drawer (goods, sets, rare-good regions; Esc closes it). V (or the drawer's Cards
 opens the goods popup: the goods as cards, stacked, or with Show sets (S) arranged in the
 sets scoring counts; Return or Esc closes it. When you must pay (an upgrade, or a post on
 a hex with no meeple) it opens by itself with a counter under each good: Accept (Enter)
-pays, Cancel (Esc) takes back the upgrade or post. Keys: F fits the board, + and - zoom, arrow keys move it (as does right-drag), U toggles trade routes, G regions, Y city names,
+pays, Cancel (Esc) takes back the upgrade or post. When you may declare a trade route the
+route chooser opens: a copy of the board with a checkbox on each of your centers, checked
+against the route rules as you click; Declare route (Enter) is enabled once the centers
+checked are a route the engine offers. View board (Esc) hides it (clicking centers on
+the board still checks them; the sidebar's Open route chooser brings it back). Keys: F fits the board, + and - zoom, arrow keys move it (as does right-drag), U toggles trade routes, G regions, Y city names,
 H (or the box's Hide button) shrinks the final score to an "Open summary >>" button;
 in a game started with --new, its New game (W) button starts another with the same seats.
 Esc closes a menu or quits. Recent moves scroll back through the whole game (mouse
@@ -40,6 +45,7 @@ wheel over them, or drag their scrollbar); a new move jumps back to the newest. 
 sidebar) stops the game for everyone after asking.
 """
 import argparse
+import contextlib
 import io
 import json
 import math
@@ -78,6 +84,10 @@ REGION_INSET = 0.88
 HIST_ROWS = 4                # rows in the Recent moves box
 ARROW_PAN = {pygame.K_LEFT: (-1, 0), pygame.K_RIGHT: (1, 0), pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1)}
 ROUTE_LANE = 0.14            # lane spacing between seats' routes, in hex radii (as on the web)
+# The route chooser's rules when the board config has none (the engine's defaults).
+ROUTE_RULES0 = {"min_centers": 3, "max_centers": 5, "max_shared": 2, "max_routes": -1,
+                "extension": False,
+                "shapes": ["square", "star", "hexagon", "triangle", "circle", "diamond"]}
 PREFS_FILE = os.path.expanduser("~/.config/mali_ba/pygame_client.json")
 
 
@@ -190,8 +200,10 @@ def parse_seat(tok):
     if tok.startswith("human"):
         name = tok.split(":", 1)[1] if ":" in tok else None
         return {"type": "human", "name": name}
-    if tok == "heuristic":
+    if tok in ("heuristic", "program"):
         return {"type": "heuristic"}
+    if tok == "ai":
+        return {"type": "network"}
     model, _, sims = tok.partition("@")
     spec = {"type": "network", "model": model}
     if sims:
@@ -232,7 +244,7 @@ class Client:
                              for c in board_cfg["cities"]]
         self.city_at = {c.location: c for c in self.cache.cities}
         self.map_img = pygame.image.load(MAP_FILE).convert() if os.path.exists(MAP_FILE) else None
-        self.map_scaled = (None, None)  # (size, surface): rescaled only when the zoom changes
+        self.map_scaled = {}            # size -> surface: rescaled only when the zoom changes
         if self.map_img is not None:
             # The shared drawing code makes hexes see-through when its map is set, and draws
             # that map centred in the window; this client pins the map to the hexes instead.
@@ -286,16 +298,27 @@ class Client:
         self.drawer_rect = None
         self.drawer_buttons = []     # [(rect, seat | "close")]
         self.region_index = {r["id"]: i for i, r in enumerate(board_cfg.get("regions") or [])}
+        # Region colours from the board config (the ini's [RegionColors]); else REGION_RGB.
+        cols = [r.get("color") for r in board_cfg.get("regions") or []]
+        self.region_palette = ([tuple(int(c[k:k + 2], 16) for k in (1, 3, 5)) for c in cols]
+                               if cols and all(cols) else list(REGION_RGB))
         # The goods popup (draw_goods): {"mode": "view" | "pay", "seat", "sets", "chosen",
         # "err"}, or None. Show sets is remembered while the window is open.
         self.gm, self.gm_sets = None, False
         self.gm_buttons, self.gm_rect, self.gm_body = [], None, None
         self.gm_scroll = self.gm_scroll_max = 0
         self.card_raw, self.card_scaled = {}, {}   # card pictures from the server
+        # The route chooser (draw_routes): {"sig", "hidden", "mode", "target", "hover"},
+        # or None; the centers checked are route_filter. rp_geom: (rect, zoom, offset)
+        # while its map is drawn or clicked (see rp_space).
+        self.rp, self.rp_geom = None, None
+        self.rp_buttons, self.rp_rect, self.rp_map = [], None, None
         self.fit()
 
     # -- geometry (flat-top cube coordinates, as in ui/visualizer.py) --
     def board_rect(self):
+        if self.rp_geom:
+            return self.rp_geom[0]
         w, h = self.screen.get_size()
         return pygame.Rect(0, 0, w - SIDEBAR_W, h)
 
@@ -324,17 +347,19 @@ class Client:
         return h if h in self.cache.valid_hexes else None
 
     def fit(self):
+        if self.cache.valid_hexes:
+            self.zoom, self.offset = self.fit_to(self.board_rect())
+
+    def fit_to(self, r):
+        """(zoom, offset) that show the whole board in rect r."""
         hexes = self.cache.valid_hexes
-        if not hexes:
-            return
         s = HEX_SIZE / 2.0
         xs = [s * 1.5 * h.x for h in hexes]
         ys = [s * math.sqrt(3) * (h.y - h.z) / 2 for h in hexes]
         w, hgt = max(xs) - min(xs) + 2 * s, max(ys) - min(ys) + math.sqrt(3) * s
-        r = self.board_rect()
-        self.zoom = max(0.2, min((r.width - 20) / w, (r.height - 20) / hgt))
+        zoom = max(0.2, min((r.width - 20) / w, (r.height - 20) / hgt))
         cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
-        self.offset = [-cx * self.zoom, -cy * self.zoom]
+        return zoom, [-cx * zoom, -cy * zoom]
 
     # -- state --
     def pump(self):
@@ -405,15 +430,13 @@ class Client:
         return [m for m in self.my_moves() if m.get("hexes")]
 
     def listed_moves(self):
-        """The moves shown as buttons: those with no hex (routes narrowed by the hexes
-        clicked), upgrades (also on the board, but a hex with a token offers the mancala
-        start too, so an upgrade there is easy to miss), plus every move on the selected
-        hex when it has several."""
+        """The moves shown as buttons: those with no hex (but not routes: those are
+        chosen in the route chooser), upgrades (also on the board, but a hex with a token
+        offers the mancala start too, so an upgrade there is easy to miss), plus every move
+        on the selected hex when it has several."""
         out = []
         for m in self.my_moves():
-            if m.get("hex") and m["kind"] not in LISTED_HEX_KINDS:
-                continue
-            if m.get("hexes") and self.route_filter and                     not self.route_filter <= {HexCoord(*h) for h in m["hexes"]}:
+            if (m.get("hex") and m["kind"] not in LISTED_HEX_KINDS) or m.get("hexes"):
                 continue
             out.append(m)
         return out + ([m for m in self.moves_at(self.selected_hex) if m not in out]
@@ -504,6 +527,9 @@ class Client:
         if self.gm:                          # the goods popup is modal too
             self.goods_click(pos)
             return
+        if self.rp_open():                   # so is the route chooser
+            self.route_click(pos)
+            return
         if self.confirm_end:                 # the box is modal: only its buttons count
             for r, what in self.confirm_buttons:
                 if r.collidepoint(pos):
@@ -549,17 +575,18 @@ class Client:
             return                                       # game over: only Hide / Open summary toggle it
         for rect, m in self.buttons:
             if rect.collidepoint(pos):
-                self.send_move(m)
+                if m.get("_ui") == "route_chooser":
+                    self.show_route_chooser()
+                else:
+                    self.send_move(m)
                 return
         if not self.board_rect().collidepoint(pos):
             return
         h = self.pixel_to_hex(*pos)
         if h is None:
             return
-        if any(h == HexCoord(*x) for m in self.route_moves() for x in m["hexes"]):
-            self.route_filter ^= {h}       # narrow the route list to routes through h
-            self.scroll = 0
-            return
+        if self.route_choosing() and self.toggle_route_center(h):
+            return                         # a center checked or unchecked for the route
         here = self.moves_at(h)
         if len(here) == 1 and here[0]["kind"] in ONE_CLICK:
             self.send_move(here[0])
@@ -600,6 +627,9 @@ class Client:
         self.sync_goods()
         if self.gm:
             self.draw_goods()
+        self.sync_routes()
+        if self.rp_open() and not self.gm:
+            self.draw_routes()
         if self.confirm_end:
             self.draw_confirm_end()
         pygame.display.flip()
@@ -642,7 +672,7 @@ class Client:
         borders = []
         for h, ri in self.region_of.items():
             cx, cy = self.hex_to_pixel(h)
-            col = REGION_RGB[ri % len(REGION_RGB)]
+            col = self.region_palette[ri % len(self.region_palette)]
             corners = lambda k: [(cx + k * r * math.cos(math.radians(60 * i)),
                                   cy + k * r * math.sin(math.radians(60 * i))) for i in range(6)]
             pygame.draw.polygon(fill, (*col, REGION_FILL_ALPHA), corners(1.0))
@@ -665,7 +695,7 @@ class Client:
         pygame.draw.rect(self.screen, DARK_GRAY, box, 1, border_radius=6)
         for i, r in enumerate(regions):
             y = box.y + 6 + 18 * i
-            pygame.draw.rect(self.screen, REGION_RGB[i % len(REGION_RGB)], (box.x + 8, y + 1, 14, 12), 3)
+            pygame.draw.rect(self.screen, self.region_palette[i % len(self.region_palette)], (box.x + 8, y + 1, 14, 12), 3)
             self.text(r["name"], box.x + 28, y, self.small)
 
     def draw_posts(self, h, posts):
@@ -805,11 +835,13 @@ class Client:
         x, y, w, h = self.cfg["map_rect"]
         size = HEX_SIZE / 2.0 * self.zoom
         dims = (max(1, round(w * size)), max(1, round(h * size)))
-        if self.map_scaled[0] != dims:
-            self.map_scaled = (dims, pygame.transform.smoothscale(self.map_img, dims))
+        if dims not in self.map_scaled:
+            if len(self.map_scaled) > 3:
+                self.map_scaled.clear()
+            self.map_scaled[dims] = pygame.transform.smoothscale(self.map_img, dims)
         ox, oy = self.hex_to_pixel(HexCoord(0, 0, 0))
         self.screen.set_clip(self.board_rect())
-        self.screen.blit(self.map_scaled[1], (round(ox + x * size), round(oy + y * size)))
+        self.screen.blit(self.map_scaled[dims], (round(ox + x * size), round(oy + y * size)))
         self.screen.set_clip(None)
 
     def route_lane(self, seat):
@@ -936,11 +968,12 @@ class Client:
                     for part in self.wrap(line, self.font, mw):
                         y = self.text(part, x, y, self.font)
             elif self.route_moves():
-                y = self.text("Choose a trade route: hover to see it;", x, y, self.small)
-                y = self.text("click hexes to show only routes through them", x, y, self.small)
-                if self.route_filter:
-                    y = self.text(f"({len(self.route_filter)} hex filter; click again to remove)",
-                                  x, y, self.small, DARK_GRAY)
+                y = self.text("Choose a trade route: click your centers", x, y, self.small)
+                y = self.text(f"on the board ({len(self.route_filter)} checked), or open the chooser.",
+                              x, y, self.small)
+                if self.route_choosing():
+                    listed = [{"_ui": "route_chooser", "action": -1,
+                               "label": "Open route chooser"}] + listed
             elif hex_moves:
                 y = self.text("Click a highlighted hex" + (" or:" if listed else ""), x, y, self.font)
             else:
@@ -1022,7 +1055,7 @@ class Client:
             pygame.draw.line(self.screen, (150, 50, 50), self.end_rect.bottomleft, self.end_rect.bottomright)
 
     def region_rgb(self, region_id):
-        return REGION_RGB[self.region_index.get(region_id, 0) % len(REGION_RGB)]
+        return self.region_palette[self.region_index.get(region_id, 0) % len(self.region_palette)]
 
     def draw_pips(self, regions, x, y, size):
         """One small square per region: filled when the player has a rare good from it.
@@ -1153,6 +1186,338 @@ class Client:
     # common goods still owed; a post on a hex with no meeple: one common good); a
     # counter under each good picks how many; Accept (Enter) checks the choice and sends
     # it; Cancel (Esc) takes back the upgrade or post.
+
+    # -- route chooser --
+    # Choosing a trade route, as on the web: a copy of the board (regions shown) with a
+    # checkbox on each of the player's centers, checked against the ini's route rules (the
+    # board config's route_rules) on every click. Declare is enabled only when the checked
+    # centers are exactly one of the routes the engine offers. The checked centers are
+    # route_filter, so clicking a center on the main board also checks it. Markers above a
+    # center show the player's routes through it, one shape per route. At the route limit
+    # (max_routes; -1 = none), or with extension allowed, a route to give up or extend is
+    # picked too.
+    def route_rules(self):
+        return {**ROUTE_RULES0, **(self.cfg.get("route_rules") or {})}
+
+    def route_choosing(self):
+        v = self.view
+        return bool(v and not v.get("choice") and self.route_moves()
+                    and v["current_seat"] in self.conns)
+
+    def rp_open(self):
+        return bool(self.rp and not self.rp["hidden"] and self.route_choosing())
+
+    def my_routes(self, seat):
+        """The seat's active routes (sets of hexes), in the order they were declared."""
+        return [{HexCoord(*map(int, k.split(","))) for k in r["hexes"]}
+                for r in (self.view["board"].get("tradeRoutes") or [])
+                if r["owner"] == seat and r.get("active", True)]
+
+    def my_centers(self, seat):
+        return {HexCoord(*map(int, k.split(","))) for k, posts in
+                (self.view["board"].get("tradePosts") or {}).items()
+                if any(p["owner"] == seat and p["type"] == 2 for p in posts)}
+
+    def route_required(self):
+        """The center every offered route goes through (the hex just upgraded or landed on)."""
+        k = (self.view["board"].get("midTurnState") or {}).get("lastActionHex")
+        try:
+            h = HexCoord(*map(int, k.split(",")))
+        except (AttributeError, TypeError, ValueError):
+            return None
+        ms = self.route_moves()
+        return h if ms and all(any(HexCoord(*x) == h for x in m["hexes"]) for m in ms) else None
+
+    def route_name(self, i):
+        sh = self.route_rules()["shapes"]
+        return f"{sh[i]} route" if i < len(sh) else f"route {i + 1}"
+
+    def route_check(self):
+        """(ok, message, bad, move): the checked centers against the rules; move is the
+        offered route that matches when ok. bad: the message is a broken rule."""
+        rr, rp, chosen = self.route_rules(), self.rp, self.route_filter
+        routes = self.my_routes(self.view["current_seat"])
+        n, t = len(chosen), rp["target"]
+        tgt = routes[t] if t is not None and t < len(routes) else None
+        at_limit = rr["max_routes"] >= 0 and len(routes) >= rr["max_routes"]
+        if at_limit and tgt is None:
+            what = "give up or extend" if rr["extension"] else "give up"
+            return False, f"You have {len(routes)} routes, the most allowed: choose one to {what}.", True, None
+        if rp["mode"] == "extend" and tgt is not None:
+            missing = len(tgt - chosen)
+            if missing:
+                return False, f"An extension keeps every center of the {self.route_name(t)} ({missing} not checked).", True, None
+            if n <= len(tgt):
+                return False, f"Add at least one center to extend the {self.route_name(t)}.", False, None
+        if n < rr["min_centers"]:
+            return False, f"Choose at least {rr['min_centers']} centers ({n} chosen).", False, None
+        if rr["max_centers"] >= 0 and n > rr["max_centers"]:
+            return False, f"At most {rr['max_centers']} centers in a route ({n} chosen).", True, None
+        for i, r in enumerate(routes):
+            if i == t:
+                continue                       # given up or extended: not checked against
+            shared = len(r & chosen)
+            if shared == n == len(r):
+                return False, f"The {self.route_name(i)} has these centers already.", True, None
+            if rr["max_shared"] >= 0 and shared > rr["max_shared"]:
+                return False, (f"Shares {shared} centers with the {self.route_name(i)}; "
+                               f"at most {rr['max_shared']} may be shared."), True, None
+        if not at_limit and rp["mode"] == "giveup" and tgt is not None:
+            return False, f"Routes are given up only at the limit of {rr['max_routes']} routes.", True, None
+        want = t if tgt is not None else None
+        move = next((m for m in self.route_moves()
+                     if {HexCoord(*h) for h in m["hexes"]} == chosen and m.get("replaces") == want), None)
+        if move is None:
+            return False, "These centers pass the checks here, but the engine doesn't offer this route.", True, None
+        cities = move.get("cities") or []
+        return True, f"Valid route: {n} centers" + (f" ({', '.join(cities)})" if cities else "") + ".", False, move
+
+    def sync_routes(self):
+        """Open the chooser when a route may be declared (once per offer); close it after."""
+        if not self.route_choosing():
+            if self.rp:
+                self.rp, self.route_filter = None, set()
+            return
+        v = self.view
+        sig = (v["current_seat"], (v["board"].get("midTurnState") or {}).get("lastActionHex"),
+               len(v["history"]))
+        if not self.rp or self.rp["sig"] != sig:
+            self.rp = {"sig": sig, "hidden": False, "mode": "giveup", "target": None, "hover": None}
+            req = self.route_required()
+            self.route_filter = {req} if req else set()
+            if self.menu:
+                self.close_menu()
+
+    def toggle_route_center(self, h):
+        if not self.rp or h == self.route_required() or h not in self.my_centers(self.view["current_seat"]):
+            return False
+        self.route_filter ^= {h}
+        return True
+
+    def show_route_chooser(self):
+        if self.rp:
+            self.rp["hidden"] = False
+
+    def accept_route(self):
+        ok, _, _, move = self.route_check()
+        if ok:
+            self.send_move(move)
+
+    def decline_route(self):
+        m = next((m for m in self.my_moves() if m["kind"] == "pass"), None)
+        if m:
+            self.send_move(m)
+
+    def route_key(self, e):
+        if e.key == pygame.K_ESCAPE:
+            self.rp["hidden"] = True
+        elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.accept_route()
+
+    @contextlib.contextmanager
+    def rp_space(self):
+        """Draw or click in the chooser's map: the board geometry fitted to its rect."""
+        saved = (self.zoom, self.offset, self.rp_geom)
+        self.rp_geom = (self.rp_map, *self.fit_to(self.rp_map))
+        self.zoom, self.offset = self.rp_geom[1], self.rp_geom[2]
+        try:
+            yield
+        finally:
+            self.zoom, self.offset, self.rp_geom = saved
+
+    def route_click(self, pos):
+        for r, what in self.rp_buttons:
+            if r.collidepoint(pos):
+                kind = what[0]
+                if kind == "hide":
+                    self.rp["hidden"] = True
+                elif kind == "pass":
+                    self.decline_route()
+                elif kind == "accept":
+                    self.accept_route()
+                elif kind == "mode":
+                    self.rp["mode"] = what[1]
+                elif kind == "target":
+                    self.rp["target"] = what[1]
+                    routes = self.my_routes(self.view["current_seat"])
+                    if self.rp["mode"] == "extend" and what[1] is not None:
+                        self.route_filter |= routes[what[1]] & self.my_centers(self.view["current_seat"])
+                return
+        if self.rp_map and self.rp_map.collidepoint(pos):
+            with self.rp_space():
+                h = self.pixel_to_hex(*pos)
+            if h is not None:
+                self.toggle_route_center(h)
+            return
+        if self.rp_rect and not self.rp_rect.collidepoint(pos):
+            self.rp["hidden"] = True          # a click outside hides it (to look at the board)
+
+    def draw_route_shape(self, i, x, y, s, col):
+        """Route marker i (its shape, or its number past the shape list) centred at x, y."""
+        shapes = self.route_rules()["shapes"]
+        sh = shapes[i] if i < len(shapes) else None
+        bw = max(1, round(s * 0.15))
+        def poly(pts):
+            pts = [(x + px * s, y + py * s) for px, py in pts]
+            pygame.draw.polygon(self.screen, col, pts)
+            pygame.draw.polygon(self.screen, BLACK, pts, bw)
+        if sh == "circle":
+            pygame.draw.circle(self.screen, col, (x, y), round(s * 0.9))
+            pygame.draw.circle(self.screen, BLACK, (x, y), round(s * 0.9), bw)
+        elif sh == "square":
+            poly([(-0.8, -0.8), (0.8, -0.8), (0.8, 0.8), (-0.8, 0.8)])
+        elif sh == "triangle":
+            poly([(0, -1), (-0.95, 0.75), (0.95, 0.75)])
+        elif sh == "diamond":
+            poly([(0, -1.05), (0.85, 0), (0, 1.05), (-0.85, 0)])
+        elif sh == "star":
+            poly([((0.45 if j % 2 else 1.05) * math.cos(-math.pi / 2 + j * math.pi / 5),
+                   (0.45 if j % 2 else 1.05) * math.sin(-math.pi / 2 + j * math.pi / 5)) for j in range(10)])
+        elif sh == "hexagon":
+            poly([(0.95 * math.cos(j * math.pi / 3), 0.95 * math.sin(j * math.pi / 3)) for j in range(6)])
+        else:
+            pygame.draw.circle(self.screen, WHITE, (x, y), round(s))
+            pygame.draw.circle(self.screen, BLACK, (x, y), round(s), bw)
+            t = self.small.render(str(i + 1), True, BLACK)
+            self.screen.blit(t, t.get_rect(center=(x, y + 1)))
+
+    def rp_button(self, label, r, what, primary=False, enabled=True, on=False):
+        before = len(self.gm_buttons)
+        self.gm_button(label, r, what, primary, enabled, on)
+        self.rp_buttons += self.gm_buttons[before:]
+        del self.gm_buttons[before:]
+
+    def draw_routes(self):
+        self.rp_buttons = []
+        v, rr, rp = self.view, self.route_rules(), self.rp
+        seat = v["current_seat"]
+        col = PLAYER_COLOR_DICT.get(PlayerColor.from_int(seat), GRAY)
+        routes, req, centers = self.my_routes(seat), self.route_required(), self.my_centers(seat)
+        w, h = self.screen.get_size()
+        shade = pygame.Surface((w, h), pygame.SRCALPHA)
+        shade.fill((30, 25, 20, 115))
+        self.screen.blit(shade, (0, 0))
+        box = pygame.Rect(16, 16, min(1180, w - 32), h - 32)
+        box.centerx = w // 2
+        self.rp_rect = box
+        pygame.draw.rect(self.screen, (251, 248, 241), box, border_radius=12)
+        pygame.draw.rect(self.screen, DARK_GRAY, box, 1, border_radius=12)
+        x, y, iw = box.x + 18, box.y + 12, box.width - 36
+        y = self.text("Choose a trade route", x, y, self.big)
+        hint = (f"Check your centers on the map ({rr['min_centers']}" +
+                (f"-{rr['max_centers']}" if rr["max_centers"] >= 0 else " or more") + " centers")
+        if req:
+            c = self.city_at.get(req)
+            hint += f"; through {c.name}" if c else f"; through hex ({req.x},{req.y},{req.z})"
+        if rr["max_shared"] >= 0:
+            hint += f"; at most {rr['max_shared']} shared with each of your routes"
+        y = self.text(hint + ").", x, y + 2, self.small, DARK_GRAY, max_w=iw)
+        mouse = pygame.mouse.get_pos()
+        rp["hover"] = None
+        if routes:
+            tx = x + self.small.size("Your routes:")[0] + 8
+            self.text("Your routes:", x, y + 6, self.small, DARK_GRAY)
+            for i in range(len(routes)):
+                label = self.route_name(i)
+                r = pygame.Rect(tx, y + 2, 22 + self.small.size(label)[0], 20)
+                self.draw_route_shape(i, r.x + 8, r.centery, 6, col)
+                self.text(label, r.x + 18, r.y + 4, self.small)
+                if r.collidepoint(mouse):
+                    rp["hover"] = i
+                tx = r.right + 12
+            y += 24
+        at_limit = rr["max_routes"] >= 0 and len(routes) >= rr["max_routes"]
+        if not rr["extension"]:
+            rp["mode"] = "giveup"
+        if not at_limit and rp["mode"] == "giveup":
+            rp["target"] = None
+        radios = at_limit or rp["mode"] == "extend"
+        if routes and (at_limit or rr["extension"]):
+            tx = x
+            if rr["extension"]:
+                for mode, label in (("giveup", "Give up a route"), ("extend", "Extend a route")):
+                    r = pygame.Rect(tx, y + 2, self.font.size(label)[0] + 18, 26)
+                    self.rp_button(label, r, ("mode", mode), on=rp["mode"] == mode)
+                    tx = r.right + 6
+            else:
+                label = "Give up a route:"
+                self.text(label, x, y + 7, self.small)
+                tx = x + self.small.size(label)[0] + 8
+            if not radios:
+                self.text(f"Routes are given up only when you have {rr['max_routes'] if rr['max_routes'] >= 0 else 'the most allowed'}.",
+                          tx, y + 7, self.small, DARK_GRAY)
+            opts = [] if not radios else ([] if at_limit else [(None, "none (a new route)")]) + \
+                [(i, self.route_name(i)) for i in range(len(routes))]
+            for i, label in opts:
+                label = ("(o) " if rp["target"] == i else "( ) ") + label
+                r = pygame.Rect(tx, y + 2, self.font.size(label)[0] + 18, 26)
+                self.rp_button(label, r, ("target", i), on=rp["target"] == i)
+                tx = r.right + 4
+            y += 30
+        y += 6
+        pygame.draw.line(self.screen, LIGHT_GRAY, (box.x, y), (box.right, y))
+        foot_y = box.bottom - 54
+        pygame.draw.line(self.screen, LIGHT_GRAY, (box.x, foot_y), (box.right, foot_y))
+        self.rp_map = pygame.Rect(box.x + 1, y + 1, box.width - 2, foot_y - y - 2)
+        ok, msg, bad, move = self.route_check()
+        # the map: a copy of the board, regions on, no move highlights
+        saved = (self.show_regions, self.show_routes)
+        self.show_regions, self.show_routes = bool(self.region_of), True
+        with self.rp_space():
+            self.draw_map()
+            self.screen.set_clip(self.rp_map)
+            self.draw_board([], None)
+            size = HEX_SIZE / 2.0 * self.zoom
+            for i in ([rp["hover"]] if rp["hover"] is not None else []):
+                pts, dots = visualizer_drawing.route_lanes(
+                    [self.hex_to_pixel(hh) for hh in routes[i]], self.route_lane(seat))
+                for p in dots:
+                    pygame.draw.circle(self.screen, BLACK, p, int(size * 0.34))
+                    pygame.draw.circle(self.screen, col, p, int(size * 0.28))
+            if ok:
+                pts, _ = visualizer_drawing.route_lanes(
+                    [self.hex_to_pixel(HexCoord(*hh)) for hh in move["hexes"]], self.route_lane(seat))
+                if len(pts) > 1:
+                    pygame.draw.lines(self.screen, BLACK, False, pts, 6)
+                    pygame.draw.lines(self.screen, col, False, pts, 3)
+            for c in centers:
+                cx, cy = self.hex_to_pixel(c)
+                s = max(5, round(size * 0.22))
+                bx, by = cx, cy - round(size * 0.2)
+                r = pygame.Rect(bx - s, by - s, 2 * s, 2 * s)
+                on = c in self.route_filter
+                pygame.draw.rect(self.screen, col if on else WHITE, r, border_radius=max(1, s // 4))
+                pygame.draw.rect(self.screen, DARK_GRAY if c == req else BLACK, r, 3 if c == req else 2,
+                                 border_radius=max(1, s // 4))
+                if on:
+                    pygame.draw.lines(self.screen, WHITE, False,
+                                      [(bx - s * 0.55, by), (bx - s * 0.1, by + s * 0.5), (bx + s * 0.6, by - s * 0.5)],
+                                      max(2, round(s * 0.38)))
+                thru = [i for i, rt in enumerate(routes) if c in rt]
+                if thru:
+                    ms, step = max(4, round(size * 0.17)), max(9, round(size * 0.4))
+                    tw, my = len(thru) * step, cy - round(size * 0.66)
+                    tab = pygame.Rect(cx - tw // 2, my - round(size * 0.21), tw, round(size * 0.42))
+                    pygame.draw.rect(self.screen, WHITE, tab, border_radius=max(2, round(size * 0.12)))
+                    pygame.draw.rect(self.screen, BLACK, tab, 1, border_radius=max(2, round(size * 0.12)))
+                    for j, i in enumerate(thru):
+                        self.draw_route_shape(i, round(tab.x + step * (j + 0.5)), my, ms, col)
+            self.screen.set_clip(None)
+        self.show_regions, self.show_routes = saved
+        # footer: the check's message, then View board / No route / Declare
+        pas = next((m for m in self.my_moves() if m["kind"] == "pass"), None)
+        bx = box.right - 18
+        specs = [("Declare route (Enter)", ("accept",), True, ok)]
+        if pas:
+            specs.append((pas.get("label") or "No route", ("pass",), False, True))
+        specs.append(("View board (Esc)", ("hide",), False, True))
+        for label, what, primary, enabled in specs:
+            bw = self.font.size(label)[0] + 24
+            bx -= bw
+            self.rp_button(label, pygame.Rect(bx, foot_y + 12, bw, 30), what, primary, enabled)
+            bx -= 8
+        colr = (47, 125, 50) if ok else (180, 40, 30) if bad else BLACK
+        self.text(msg, x, foot_y + 20, self.font, colr, max_w=bx - x - 8)
 
     def payment_due(self):
         c = (self.view or {}).get("choice")
@@ -1575,6 +1940,11 @@ class Client:
                 if e.type == pygame.KEYDOWN and self.gm and not self.confirm_end:
                     self.goods_key(e)                # the goods popup takes every key
                     continue
+                if e.type == pygame.KEYDOWN and self.rp_open() and not self.gm and not self.confirm_end:
+                    self.route_key(e)                # the route chooser takes every key
+                    continue
+                if e.type == pygame.MOUSEWHEEL and self.rp_open():
+                    continue
                 if e.type == pygame.MOUSEWHEEL and self.gm:
                     self.gm_scroll = max(0, min(self.gm_scroll_max, self.gm_scroll - e.y * 40))
                     continue
@@ -1667,7 +2037,7 @@ def main():
                                  epilog=__doc__.split("\n\n", 1)[1])
     ap.add_argument("--server", default="http://127.0.0.1:8765")
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--new", help="comma-separated seat specs, e.g. human,D039,heuristic")
+    g.add_argument("--new", help="comma-separated seat specs, e.g. human,ai,program")
     g.add_argument("--join", metavar="GAME_ID")
     g.add_argument("--watch", metavar="GAME_ID")
     ap.add_argument("--seat", type=int, help="the human seat to take (default: the first open)")

@@ -29,8 +29,7 @@ h2 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); text-transform: u
 /* lobby */
 #lobby { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-.seatrow { display: grid; grid-template-columns: 70px 130px 1fr 90px; gap: 8px; align-items: center; margin: 6px 0; }
-.seatrow input[type=number] { width: 90px; }
+.seatrow { display: grid; grid-template-columns: 70px 130px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
 .opts { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 10px; }
 .games { width: 100%; border-collapse: collapse; }
 .games td, .games th { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -115,6 +114,23 @@ svg text { pointer-events: none; }
           border-radius: 7px; padding: 4px 9px; pointer-events: none; }
 #boardwrap:not(.view3d) #help3d { display: none; }
 
+/* route chooser: a copy of the board with a checkbox on each of the player's centers */
+#routemodal .rmbox { background: var(--panel); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.3);
+                     width: min(1180px, 100%); height: calc(100vh - 32px); display: flex; flex-direction: column; }
+#routemodal .rmhead { padding: 12px 18px 8px; border-bottom: 1px solid var(--line); }
+#routemodal .rmhead .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: 13.5px; }
+#routemodal .rmhead .row button.on { background: var(--hi); border-color: #6b5b00; font-weight: 600; }
+#routemodal .rmhead .row label { display: inline-flex; gap: 4px; align-items: center; }
+#routemodal .rmhead .row svg { width: 16px; height: 16px; }
+#routemodal .rmbody { flex: 1; min-height: 200px; }
+#routemodal .rmbody svg { width: 100%; height: 100%; display: block; }
+#routemodal .rmfoot { padding: 10px 18px 14px; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+#routemodal .rmfoot .msg { flex: 1; font-size: 13.5px; }
+#routemodal .rmfoot .msg.bad { color: var(--bad); }
+#routemodal .rmfoot .msg.ok { color: #2f7d32; font-weight: 600; }
+#routemodal .rmfoot button.go:not(:disabled) { background: #2f7d32; border-color: #2f7d32; color: #fff; }
+#routemodal .rmfoot button:disabled { opacity: .45; cursor: default; }
+
 /* goods popup: a player's goods as cards (stacks, or the sets they make), and payments */
 #goodsmodal .gmbox { background: var(--panel); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.3);
                      width: min(980px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
@@ -167,7 +183,7 @@ svg text { pointer-events: none; }
   #side { border-left: 0; border-top: 1px solid var(--line); }
   #moves { max-height: none; }
   #goodsdrawer { top: 46px; right: 8px; width: calc(100% - 16px); }
-  .seatrow { grid-template-columns: 60px 1fr; }
+  .seatrow { grid-template-columns: 60px 1fr auto; }
 }
 </style>
 </head>
@@ -243,6 +259,14 @@ svg text { pointer-events: none; }
       <button id="keepbtn" class="primary">Keep playing</button>
       <button id="reallyendbtn" class="danger">End game</button>
     </div>
+  </div>
+</div>
+
+<div id="routemodal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Choose a trade route">
+  <div class="rmbox">
+    <div class="rmhead" id="rmhead"></div>
+    <div class="rmbody"><svg id="rmboard" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="rmfoot" id="rmfoot"></div>
   </div>
 </div>
 
@@ -330,40 +354,39 @@ const key = h => h.join(",");
 const px = h => [R * 1.5 * h[0], R * SQ3 * (h[1] - h[2]) / 2];
 
 // ---------- lobby ----------
-let MODELS = [], INFO = null;
+let INFO = null;
+// The seat choices are Human, AI Bot and Program Bot. The AI Bot is the ini's network for
+// the game's player count ([AIBots] in the ini, INFO.ai_bots); with none set for that
+// count the choice is not offered. While in development the model and its sims show
+// beside the choice.
+function aiBot(n) { return (INFO.ai_bots || {})[String(n)] || null; }
 function seatRow(i, def) {
   const row = document.createElement("div");
   row.className = "seatrow";
   row.innerHTML = `<span class="muted">Seat ${i + 1}</span>
-    <select class="stype"><option value="human">Human</option><option value="network">AI bot</option>
-      <option value="heuristic">Program bot</option></select>
-    <select class="smodel">${MODELS.map(m => `<option>${esc(m.id)}</option>`).join("")}</select>
-    <input class="ssims" type="number" min="1" max="${INFO.max_sims}" value="${INFO.default_sims}" title="simulations per move">`;
-  const type = row.querySelector(".stype");
-  type.value = def;
-  const sync = () => {
-    const net = type.value === "network";
-    row.querySelector(".smodel").style.visibility = net ? "visible" : "hidden";
-    row.querySelector(".ssims").style.visibility = net ? "visible" : "hidden";
-  };
-  type.onchange = sync; sync();
+    <select class="stype"></select><span class="sinfo small muted"></span>`;
+  row.querySelector(".stype").dataset.want = def;
   return row;
 }
+// Fill a seat's dropdown for n players, keeping its choice where it is still offered.
+function seatOptions(row, n) {
+  const t = row.querySelector(".stype"), bot = aiBot(n);
+  const want = t.value || t.dataset.want;
+  t.innerHTML = `<option value="human">Human</option>` + (bot ? `<option value="network">AI Bot</option>` : "") +
+    `<option value="heuristic">Program Bot</option>`;
+  t.value = want === "network" && !bot ? "heuristic" : want;
+  const sync = () => { row.querySelector(".sinfo").textContent =
+    t.value === "network" && bot ? `${bot.model} (${bot.sims} sims)` : ""; };
+  t.onchange = sync; sync();
+}
 // The lobby's seat rows: n of them, keeping the rows already set up.
-function seatDefault(i) { return i === 0 ? "human" : (i === 1 && MODELS.length ? "network" : "heuristic"); }
-// AI bots (networks) read only games with the player count they were trained for
-// (INFO.num_seats); for other counts only humans and program bots are offered.
+function seatDefault(i, n) { return i === 0 ? "human" : (i === 1 && aiBot(n) ? "network" : "heuristic"); }
 function setSeatCount(n) {
   const seats = $("seats");
   while (seats.children.length > n) seats.lastChild.remove();
-  for (let i = seats.children.length; i < n; i++) seats.appendChild(seatRow(i, seatDefault(i)));
-  const nets = n === INFO.num_seats && MODELS.length > 0;
-  for (const r of seats.children) {
-    const t = r.querySelector(".stype");
-    t.querySelector("option[value=network]").disabled = !nets;
-    if (!nets && t.value === "network") { t.value = "heuristic"; t.onchange(); }
-  }
-  $("lobbymsg").textContent = nets || !MODELS.length ? "" : `AI bots play only ${INFO.num_seats}-player games.`;
+  for (let i = seats.children.length; i < n; i++) seats.appendChild(seatRow(i, seatDefault(i, n)));
+  for (const r of seats.children) seatOptions(r, n);
+  $("lobbymsg").textContent = aiBot(n) ? "" : `No AI Bot is set for ${n}-player games.`;
 }
 async function showLobby() {
   closeGame();
@@ -408,7 +431,6 @@ async function joinSeat(gid, seat) {
 $("create").onclick = async () => {
   const seats = [...document.querySelectorAll(".seatrow")].map(r => {
     const t = r.querySelector(".stype").value;
-    if (t === "network") return {type: t, model: r.querySelector(".smodel").value, sims: +r.querySelector(".ssims").value};
     return {type: t};
   });
   const name = $("myname").value.trim();
@@ -470,7 +492,10 @@ function onMessage(seat, m) {
     recheckClient();                     // a (re)connection, e.g. after a server restart
     if (m.protocol !== PROTOCOL) status(`Server protocol ${m.protocol}; this page speaks ${PROTOCOL}.`);
     if (!G.cfg) { G.cfg = m.board_config; G.validKeys = new Set(G.cfg.valid_hexes.map(key));
-                  G.cityAt = {}; for (const c of G.cfg.cities) G.cityAt[key(c.location)] = c; fit(); syncRegionsBtn(); }
+                  G.cityAt = {}; for (const c of G.cfg.cities) G.cityAt[key(c.location)] = c;
+                  const rc = (G.cfg.regions || []).map(r => r.color).filter(Boolean);
+                  if (rc.length && rc.length === (G.cfg.regions || []).length) REGION_RGB.splice(0, REGION_RGB.length, ...rc);
+                  fit(); syncRegionsBtn(); }
     G.views[seat] = m.view; G.seqs[seat] = m.seq || 0;
     if (seat !== "watch") status("");
   } else if (m.type === "state") {
@@ -512,8 +537,7 @@ const movesAt = k => myMoves().filter(m => m.hex && key(m.hex) === k);
 // move on the selected hex.
 const LISTED_HEX_KINDS = new Set(["upgrade"]);
 function listedMoves() {
-  const out = myMoves().filter(m => (!m.hex || LISTED_HEX_KINDS.has(m.kind)) && !(m.hexes && G.filter.size &&
-        ![...G.filter].every(k => m.hexes.some(h => key(h) === k))));
+  const out = myMoves().filter(m => (!m.hex || LISTED_HEX_KINDS.has(m.kind)) && !m.hexes);
   return out.concat(G.selHex ? movesAt(G.selHex).filter(m => !out.includes(m)) : []);
 }
 function send(m) {
@@ -575,10 +599,7 @@ function maybePostMenu(seq) {
 function clickHex(k, ev) {
   closeHexMenu();
   if (G.view && G.view.result) return;     // game over: only the summary's own buttons hide or open it
-  if (routeMoves().some(m => m.hexes.some(h => key(h) === k))) {
-    G.filter.has(k) ? G.filter.delete(k) : G.filter.add(k);
-    render(); return;
-  }
+  if (routeChoosing() && toggleRouteCenter(k)) { render(); return; }
   const here = movesAt(k);
   if (here.length === 1 && ONE_CLICK.has(here[0].kind)) send(here[0]);
   else if (here.length) openHexMenu(k, here, ev);
@@ -673,14 +694,16 @@ function carried() {
 }
 window.addEventListener("mb3d-ready", () => { syncView(); if (G && G.view) renderBoard(); });
 
-function renderBoard() {
+// pop: draw a copy of the board into another SVG (the route chooser): {svg, onHex(k),
+// overlay(g)}. The copy always shows regions and has no move highlights or hover marks.
+function renderBoard(pop) {
   if (!G || !G.cfg || !G.view) return;
-  if (syncView()) { B3.setConfig(G.cfg); B3.update(boardModel()); return; }
-  const v = G.view, b = v.board, svg = $("board");
+  if (!pop && syncView()) { B3.setConfig(G.cfg); B3.update(boardModel()); return; }
+  const v = G.view, b = v.board, svg = pop ? pop.svg : $("board");
   svg.innerHTML = "";
-  const moves = myMoves();
+  const moves = pop ? [] : myMoves();
   const hi = new Set(moves.filter(m => m.hex).map(m => key(m.hex)));
-  for (const m of routeMoves()) for (const h of m.hexes) hi.add(key(h));
+  if (!pop) for (const m of routeMoves()) for (const h of m.hexes) hi.add(key(h));
   const mid = b.midTurnState || {};
   const mancala = v.phase.includes("MANCALA") && mid.mancalaHex ? mid.mancalaHex : null;
   const choiceHex = v.choice ? key(v.choice.hex) : null;   // the upgrade or income source being decided
@@ -698,13 +721,13 @@ function renderBoard() {
         gTop = el("g", {"pointer-events": "none"}, svg);
   for (const h of G.cfg.valid_hexes) {
     const k = key(h), c = px(h);
-    const cls = "hex" + (k === G.selHex || k === mancala || k === choiceHex ? " sel" : hi.has(k) ? " hi" : "");
+    const cls = "hex" + (pop ? "" : k === G.selHex || k === mancala || k === choiceHex ? " sel" : hi.has(k) ? " hi" : "");
     const p = el("polygon", {points: hexPoints(c), class: cls}, gHex);
-    p.addEventListener("click", ev => clickHex(k, ev));
-    p.addEventListener("mouseenter", () => showHover(k));
+    p.addEventListener("click", ev => pop ? pop.onHex(k) : clickHex(k, ev));
+    p.addEventListener("mouseenter", () => pop ? (pop.onHover && pop.onHover(k)) : showHover(k));
     el("text", {x: c[0], y: c[1] - R * 0.62, "font-size": 4.2, "text-anchor": "middle", fill: "#5b5248"}, gHex).textContent = k;
   }
-  if (showRegions()) drawRegions(gRegions);
+  if (pop || showRegions()) drawRegions(gRegions);
   // meeples: small dots in rows along the lower half of the hex
   for (const [k, ms] of Object.entries(b.hexMeeples || {})) {
     if (!G.validKeys.has(k) || !ms.length) continue;
@@ -747,9 +770,10 @@ function renderBoard() {
     });
   }
   // declared trade routes
-  if (G.showRoutes) for (const rt of b.tradeRoutes || []) drawRoute(gItems, rt.hexes.map(h => h.split(",").map(Number)), rt.owner, 0.55);
+  if (pop || G.showRoutes) for (const rt of b.tradeRoutes || []) drawRoute(gItems, rt.hexes.map(h => h.split(",").map(Number)), rt.owner, 0.55);
   if (front) svg.insertBefore(gCity, gTop);
-  // route choice: filter marks and the hovered option
+  if (pop) { pop.overlay(gTop); return; }
+  // route choice: the centers chosen so far (the route chooser's), and the hovered option
   for (const k of G.filter) { const c = px(k.split(",").map(Number));
     el("circle", {cx: c[0], cy: c[1], r: R * 0.82, fill: "none", stroke: "#000", "stroke-width": 1.8}, gTop); }
   if (G.hoverMove && G.hoverMove.hexes) drawRoute(gTop, G.hoverMove.hexes, v.current_seat, 1, true);
@@ -757,8 +781,10 @@ function renderBoard() {
     el("circle", {cx: c[0], cy: c[1], r: R * 0.85, fill: "none", stroke: "#000", "stroke-width": 2.2}, gTop); }
 }
 // ---------- regions ----------
-// Colour-blind-safe region colours (Okabe-Ito); the same list in pygame_client.py. Yellow
-// comes late: it is too close to the yellow that highlights playable hexes.
+// Colour-blind-safe region colours (Okabe-Ito); the same list in pygame_client.py and
+// play/goods.py. Yellow comes late: it is too close to the yellow that highlights playable
+// hexes. Replaced by the board config's colours (the ini's [RegionColors]) when a game
+// opens; changed in place, since the 3D view keeps a reference to this array.
 const REGION_RGB = ["#E69F00", "#56B4E9", "#009E73", "#CC79A7", "#0072B2", "#D55E00", "#F0E442", "#999933"];
 const REGION_SHARED = "#8a8a8a";      // no longer drawn; kept for board3d.js's options
 // Show Regions: a light fill and a full border just inside each hex, both in the region's
@@ -836,6 +862,7 @@ function renderSide() {
   }).join("");
   renderDrawer();
   syncGoods();
+  syncRoutes();
   $("phase").textContent = "Phase: " + (v.result ? "game over"
     : v.phase.replace(/_/g, " ").toLowerCase() + (v.final_round ? " — final round" : ""));
 
@@ -855,7 +882,8 @@ function renderSide() {
   let prompt = "";
   if (moves.length) {
     if (v.choice) prompt = choicePrompt(v.choice, moves);
-    else if (routeMoves().length) prompt = `<strong>Choose a trade route.</strong> <span class="small muted">Hover an option to see it; click hexes to show only routes through them${G.filter.size ? ` (${G.filter.size} selected; click again to remove)` : ""}.</span>`;
+    else if (routeMoves().length) prompt = `<strong>Choose a trade route.</strong> <span class="small muted">Click your centers on the board to check them (${G.filter.size} checked), or open the route chooser.</span>`
+      + `<div style="margin-top:6px"><button id="rpshow">Open route chooser</button></div>`;
     else if (moves.some(m => m.hex)) prompt = "<strong>Your move:</strong> <span class='small muted'>click a highlighted hex" + (listed.length ? " or choose below" : "") + ".</span>";
     else prompt = "<strong>Your move:</strong>";
   }
@@ -864,6 +892,7 @@ function renderSide() {
   else if (!moves.length && !v.result && v.current_seat !== null && !myTurn)
     prompt = `<span class="muted">Waiting for ${esc(seatName(v.current_seat, v.seats[v.current_seat].name))}${turn && turn.complete ? " to complete the turn" : ""}…</span>`;
   $("prompt").innerHTML = prompt;
+  if ($("rpshow")) $("rpshow").onclick = showRouteChooser;
   // Turn controls for a human at this device: Restart Turn whenever it's their turn,
   // Complete Turn once their moves have passed play on.
   const tc = $("turnctl");
@@ -1022,6 +1051,191 @@ function syncGoods() {
   } else if (G.gm && G.gm.mode === "pay") G.gm = null;
   if (G.gm) renderGoods(); else $("goodsmodal").classList.add("hidden");
 }
+// ---------- route chooser ----------
+// Choosing a trade route: a copy of the board (regions shown) with a checkbox on each of
+// the player's centers. Each click is checked against the route rules from the ini (the
+// board config's route_rules); Accept is enabled only when the checked centers are
+// exactly one of the routes the engine offers. The chosen centers are G.filter, so the
+// main board (2D or 3D) marks them too, and clicking a center there also toggles it.
+// Markers by each center show the player's existing routes through it, one shape per
+// route. At the route limit (max_routes; -1 = none) or with extension allowed, the
+// player picks a route to give up or extend.
+const ROUTE_RULES0 = {min_centers: 3, max_centers: 5, max_shared: 2, max_routes: -1, extension: false,
+                      shapes: ["square", "star", "hexagon", "triangle", "circle", "diamond"]};
+const routeRules = () => Object.assign({}, ROUTE_RULES0, (G.cfg && G.cfg.route_rules) || {});
+const routeChoosing = () => !!(G && G.view && !G.view.choice && routeMoves().length && G.mine.includes(G.view.current_seat));
+// The seat's active routes, in the order they were declared (the order of their shapes).
+const myRoutes = seat => ((G.view.board.tradeRoutes) || []).filter(r => r.owner === seat && r.active !== false);
+function myCenters(seat) {
+  const out = new Set();
+  for (const [k, posts] of Object.entries(G.view.board.tradePosts || {}))
+    if (posts.some(p => p.owner === seat && p.type === 2)) out.add(k);
+  return out;
+}
+// The center every offered route goes through (the hex just upgraded or landed on).
+function routeRequired() {
+  const ms = routeMoves();
+  if (!ms.length) return null;
+  const k = (G.view.board.midTurnState || {}).lastActionHex;
+  return k && ms.every(m => m.hexes.some(h => key(h) === k)) ? k : null;
+}
+function routeShapeName(i) { const sh = routeRules().shapes; return i < sh.length ? sh[i] : null; }
+function routeName(i) { const sh = routeShapeName(i); return sh ? `${sh} route` : `route ${i + 1}`; }
+// A route marker: shape i (or its number, past the shape list), centred at x, y.
+function drawRouteShape(g, i, x, y, s, col) {
+  const sh = routeShapeName(i), a = {fill: col, stroke: "#000", "stroke-width": Math.max(0.5, s * 0.12)};
+  const poly = pts => el("polygon", Object.assign({points: pts.map(p => `${x + p[0] * s},${y + p[1] * s}`).join(" ")}, a), g);
+  if (sh === "circle") el("circle", Object.assign({cx: x, cy: y, r: s * 0.9}, a), g);
+  else if (sh === "square") el("rect", Object.assign({x: x - s * 0.8, y: y - s * 0.8, width: s * 1.6, height: s * 1.6}, a), g);
+  else if (sh === "triangle") poly([[0, -1], [-0.95, 0.75], [0.95, 0.75]]);
+  else if (sh === "diamond") poly([[0, -1.05], [0.85, 0], [0, 1.05], [-0.85, 0]]);
+  else if (sh === "star") poly([...Array(10)].map((_, j) => { const r = j % 2 ? 0.45 : 1.05, t = -Math.PI / 2 + j * Math.PI / 5; return [r * Math.cos(t), r * Math.sin(t)]; }));
+  else if (sh === "hexagon") poly([...Array(6)].map((_, j) => [0.95 * Math.cos(j * Math.PI / 3), 0.95 * Math.sin(j * Math.PI / 3)]));
+  else {
+    el("circle", Object.assign({cx: x, cy: y, r: s * 0.95}, a, {fill: "#fff"}), g);
+    el("text", {x, y: y + s * 0.45, "font-size": s * 1.25, "font-weight": 700, "text-anchor": "middle", fill: "#000"}, g).textContent = i + 1;
+  }
+}
+function routeShapeSVG(i, col) {
+  const g = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  g.setAttribute("viewBox", "-10 -10 20 20");
+  drawRouteShape(g, i, 0, 0, 8, col);
+  return g.outerHTML;
+}
+// The checked centers against the rules: {ok, msg, move} (move: the offered route that
+// matches, when ok).
+function routeCheck() {
+  const rr = routeRules(), v = G.view, seat = v.current_seat, rp = G.rp, chosen = G.filter;
+  const routes = myRoutes(seat), n = chosen.size, atLimit = rr.max_routes >= 0 && routes.length >= rr.max_routes;
+  const t = rp.target, tgt = t != null ? routes[t] : null;
+  const has = (r, k) => r.hexes.includes(k);
+  if (atLimit && !tgt) return {ok: false, msg: `You have ${routes.length} routes, the most allowed: choose one to ${rr.extension ? "give up or extend" : "give up"}.`, bad: true};
+  if (rp.mode === "extend" && tgt) {
+    const missing = tgt.hexes.filter(k => !chosen.has(k)).length;
+    if (missing) return {ok: false, msg: `An extension keeps every center of the ${routeName(t)} (${missing} not checked).`, bad: true};
+    if (n <= tgt.hexes.length) return {ok: false, msg: `Add at least one center to extend the ${routeName(t)}.`};
+  }
+  if (n < rr.min_centers) return {ok: false, msg: `Choose at least ${rr.min_centers} centers (${n} chosen).`};
+  if (rr.max_centers >= 0 && n > rr.max_centers) return {ok: false, msg: `At most ${rr.max_centers} centers in a route (${n} chosen).`, bad: true};
+  for (let i = 0; i < routes.length; i++) {
+    if (i === t) continue;                   // given up or extended: not checked against
+    const shared = routes[i].hexes.filter(k => chosen.has(k)).length;
+    if (shared === n && routes[i].hexes.length === n) return {ok: false, msg: `The ${routeName(i)} has these centers already.`, bad: true};
+    if (rr.max_shared >= 0 && shared > rr.max_shared)
+      return {ok: false, msg: `Shares ${shared} centers with the ${routeName(i)}; at most ${rr.max_shared} may be shared.`, bad: true};
+  }
+  if (!atLimit && rp.mode === "giveup" && tgt) return {ok: false, msg: `Routes are given up only at the limit of ${rr.max_routes} routes.`, bad: true};
+  const want = tgt ? t : null;
+  const move = routeMoves().find(m => m.hexes.length === n && m.hexes.every(h => chosen.has(key(h))) && (m.replaces ?? null) === want);
+  if (!move) return {ok: false, msg: "These centers pass the checks here, but the engine doesn't offer this route.", bad: true};
+  return {ok: true, msg: `Valid route: ${n} centers` + (move.cities && move.cities.length ? ` (${move.cities.join(", ")})` : "") + ".", move};
+}
+// Open the chooser when a route may be declared (once per offer); close it after.
+function syncRoutes() {
+  if (!routeChoosing()) {
+    if (G && G.rp) { G.rp = null; G.filter.clear(); }
+    $("routemodal").classList.add("hidden"); return;
+  }
+  const v = G.view, sig = [v.current_seat, (v.board.midTurnState || {}).lastActionHex, v.history.length].join("|");
+  if (!G.rp || G.rp.sig !== sig) {
+    G.rp = {sig, hidden: false, mode: "giveup", target: null, hover: null};
+    G.filter.clear();
+    const req = routeRequired();
+    if (req) G.filter.add(req);
+  }
+  if (G.rp.hidden) $("routemodal").classList.add("hidden"); else renderRoutes();
+}
+const rpOpen = () => !!(G && G.rp && !G.rp.hidden && routeChoosing());
+function toggleRouteCenter(k) {
+  if (!G.rp || k === routeRequired() || !myCenters(G.view.current_seat).has(k)) return false;
+  G.filter.has(k) ? G.filter.delete(k) : G.filter.add(k);
+  return true;
+}
+function showRouteChooser() { if (G && G.rp) { G.rp.hidden = false; closeHexMenu(); render(); } }
+function hideRouteChooser() { if (G && G.rp) { G.rp.hidden = true; render(); } }
+function acceptRoute() { const c = routeCheck(); if (c.ok) send(c.move); }
+function declineRoute() { const m = myMoves().find(m => m.kind === "pass"); if (m) send(m); }
+function renderRoutes() {
+  const v = G.view, seat = v.current_seat, rr = routeRules(), rp = G.rp, col = PLAYER_RGB[seat] || "#999";
+  const routes = myRoutes(seat), req = routeRequired(), centers = myCenters(seat);
+  $("routemodal").classList.remove("hidden");
+  const atLimit = rr.max_routes >= 0 && routes.length >= rr.max_routes;
+  // Give up or extend: shown at the route limit, or whenever extension is allowed. The
+  // route radios: at the limit (one must be given up or extended), or to pick the route
+  // to extend ("none": declare a new route).
+  const pick = routes.length && (atLimit || rr.extension);
+  if (!rr.extension) rp.mode = "giveup";
+  if (!atLimit && rp.mode === "giveup") rp.target = null;
+  const radios = atLimit || rp.mode === "extend";
+  let head = `<strong>Choose a trade route</strong> <span class="small muted">Check your centers on the map
+    (${rr.min_centers}${rr.max_centers >= 0 ? "&ndash;" + rr.max_centers : " or more"} centers` +
+    (req ? `; the route goes through ${G.cityAt[req] ? esc(G.cityAt[req].name) : `hex (${esc(req)})`}` : "") +
+    (rr.max_shared >= 0 ? `; at most ${rr.max_shared} shared with each of your routes` : "") + `).</span>`;
+  if (routes.length) head += `<div class="row"><span class="muted">Your routes:</span>` + routes.map((r, i) =>
+    `<span data-ri="${i}" title="${r.hexes.length} centers">${routeShapeSVG(i, col)} ${esc(routeName(i))}</span>`).join(" ") + `</div>`;
+  if (pick) {
+    head += `<div class="row">` + (rr.extension
+      ? `<button data-mode="giveup" class="${rp.mode === "giveup" ? "on" : ""}">Give up a route</button><button data-mode="extend" class="${rp.mode === "extend" ? "on" : ""}">Extend a route</button>`
+      : `<span>Give up a route:</span>`);
+    if (!radios) head += `<span class="muted">Routes are given up only when you have ${rr.max_routes >= 0 ? rr.max_routes : "the most allowed"}.</span>`;
+    else head += (atLimit ? "" : `<label><input type="radio" name="rpt" value=""${rp.target == null ? " checked" : ""}> none (a new route)</label>`) +
+      routes.map((r, i) => `<label><input type="radio" name="rpt" value="${i}"${rp.target === i ? " checked" : ""}>${routeShapeSVG(i, col)} ${esc(routeName(i))}</label>`).join("") + `</div>`;
+  }
+  $("rmhead").innerHTML = head;
+  for (const b of $("rmhead").querySelectorAll("button[data-mode]")) b.onclick = () => { rp.mode = b.dataset.mode; renderRoutes(); };
+  for (const r of $("rmhead").querySelectorAll("input[name=rpt]")) r.onchange = () => {
+    rp.target = r.value === "" ? null : +r.value;
+    if (rp.mode === "extend" && rp.target != null) for (const k of routes[rp.target].hexes) if (centers.has(k)) G.filter.add(k);
+    render();
+  };
+  for (const s of $("rmhead").querySelectorAll("span[data-ri]")) {
+    s.onmouseenter = () => { rp.hover = +s.dataset.ri; renderRouteMap(); };
+    s.onmouseleave = () => { rp.hover = null; renderRouteMap(); };
+  }
+  const c = routeCheck(), pass = myMoves().find(m => m.kind === "pass");
+  $("rmfoot").innerHTML = `<span class="msg ${c.ok ? "ok" : c.bad ? "bad" : ""}">${esc(c.msg)}</span>
+    <button id="rmhide" title="Hide this to look at the board (Esc)">View board</button>
+    ${pass ? `<button id="rmpass">${esc(pass.label || "No route")}</button>` : ""}
+    <button id="rmok" class="go"${c.ok ? "" : " disabled"}>Declare route (Enter)</button>`;
+  $("rmhide").onclick = hideRouteChooser;
+  if (pass) $("rmpass").onclick = declineRoute;
+  $("rmok").onclick = acceptRoute;
+  renderRouteMap();
+}
+function renderRouteMap() {
+  const svg = $("rmboard"), v = G.view, seat = v.current_seat, rp = G.rp, col = PLAYER_RGB[seat] || "#999";
+  const routes = myRoutes(seat), req = routeRequired(), centers = myCenters(seat);
+  const pts = G.cfg.valid_hexes.map(px), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), pad = R * 1.2;
+  svg.setAttribute("viewBox", [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) - Math.min(...xs) + 2 * pad,
+                               Math.max(...ys) - Math.min(...ys) + 2 * pad].join(" "));
+  renderBoard({svg, onHex: k => { if (toggleRouteCenter(k)) render(); }, overlay: g => {
+    // the hovered route (from the list above), then the chosen centers as a route
+    if (rp.hover != null && routes[rp.hover]) drawRoute(g, routes[rp.hover].hexes.map(h => h.split(",").map(Number)), seat, 0.9, true);
+    const c = routeCheck();
+    if (c.ok) drawRoute(g, c.move.hexes, seat, 0.75, false);
+    for (const k of centers) {
+      const p = px(k.split(",").map(Number)), on = G.filter.has(k), s = R * 0.22, x = p[0], y = p[1] - R * 0.2;
+      el("rect", {x: x - s, y: y - s, width: 2 * s, height: 2 * s, rx: s * 0.25, fill: on ? col : "#fff",
+                  stroke: k === req ? "#555" : "#000", "stroke-width": k === req ? 1.6 : 1.1,
+                  "stroke-dasharray": k === req ? "2 1.2" : "none"}, g);
+      if (on) el("polyline", {points: `${x - s * 0.55},${y} ${x - s * 0.1},${y + s * 0.5} ${x + s * 0.6},${y - s * 0.5}`,
+                              fill: "none", stroke: "#fff", "stroke-width": s * 0.38, "stroke-linecap": "round", "stroke-linejoin": "round"}, g);
+      // markers: the player's routes through this center, in a row on a white tab above
+      // the checkbox (over the hex's coordinates)
+      const thru = routes.map((r, i) => r.hexes.includes(k) ? i : -1).filter(i => i >= 0);
+      if (thru.length) {
+        const ms = R * 0.17, step = R * 0.4, w = thru.length * step, my = p[1] - R * 0.66;
+        el("rect", {x: x - w / 2, y: my - R * 0.21, width: w, height: R * 0.42, rx: R * 0.12, fill: "#fff", opacity: 0.92, stroke: "#000", "stroke-width": 0.5}, g);
+        thru.forEach((i, j) => drawRouteShape(g, i, x - w / 2 + step * (j + 0.5), my, ms, col));
+      }
+    }
+  }});
+}
+function routeKey(e) {
+  if (e.key === "Escape") { hideRouteChooser(); e.preventDefault(); }
+  else if (e.key === "Enter") { acceptRoute(); e.preventDefault(); }
+}
+$("routemodal").onclick = e => { if (e.target === $("routemodal")) hideRouteChooser(); };
 function cardHTML(good, kind, extra) {
   const url = G.cfg.card_urls && G.cfg.card_urls[good];
   return `<div class="gcard ${kind === "rare" ? "rare" : ""} ${extra || ""}">` + (url
@@ -1238,6 +1452,7 @@ $("completebtn").onclick = () => send({cmd: "complete_turn"});
 document.addEventListener("keydown", e => {
   if (!$("confirmend").classList.contains("hidden")) { if (e.key === "Escape") closeConfirm(); return; }
   if (gmOpen()) { goodsKey(e); return; }
+  if (rpOpen()) { routeKey(e); return; }
   if (e.key === "Escape" && G && G.menuOpen) { closeHexMenu(); return; }
   if (e.key === "Escape" && G && G.drawer != null) { closeDrawer(); return; }
   if (e.key === "Enter" && G && G.view && !$("completebtn").disabled && !$("turnctl").classList.contains("hidden")) send({cmd: "complete_turn"});
@@ -1278,7 +1493,7 @@ function shortcutKey(e) {
 // ---------- routing ----------
 async function route() {
   const m = location.hash.match(/g=([\w-]+)/);
-  if (!INFO) { try { INFO = await api("GET", "/api/info"); if (checkClientVersion(INFO)) return; MODELS = await api("GET", "/api/models");
+  if (!INFO) { try { INFO = await api("GET", "/api/info"); if (checkClientVersion(INFO)) return;
     const lo = INFO.min_players || INFO.num_seats, hi = INFO.max_players || INFO.num_seats, np = $("nplayers");
     for (let n = lo; n <= hi; n++) np.add(new Option(String(n), String(n), false, n === INFO.num_seats));
     np.onchange = () => setSeatCount(+np.value);
