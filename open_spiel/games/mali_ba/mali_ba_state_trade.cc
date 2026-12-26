@@ -61,7 +61,8 @@ void Mali_BaState::UpgradeTradingPost(const HexCoord& hex, PlayerColor player) {
             }
             
             // If the rule is enabled and meeples are present: Remove one meeple 
-            if (rules.remove_meeple_on_upgrade) {
+            // (meeple_removal = traders: the turn's removal takes care of it instead)
+            if (rules.remove_meeple_on_upgrade && !rules.traders_removal) {
                 const auto& meeples = GetMeeplesAt(hex);
                 if (!meeples.empty()) {
                     // Remove the first meeple from the hex
@@ -143,6 +144,12 @@ bool Mali_BaState::CanPlaceTradingPostAt(const HexCoord& hex, PlayerColor player
     //    here. Until 2026-12-22 it was checked here instead, which blocked new posts on a
     //    hex with n-1 centers and let a hex's posts all upgrade (n centers).
 
+    // meeple_removal = traders (0.9E01): a post needs no meeple or good; the turn's
+    // removal takes the meeples instead.
+    if (rules.traders_removal) {
+        return true;
+    }
+
     // 4. Check if there's at least one meeple here or if player has resources
     const auto& meeples = GetMeeplesAt(hex);
     if (!meeples.empty()) {
@@ -220,7 +227,7 @@ bool Mali_BaState::CreateTradeRoute(const std::vector<HexCoord>& hexes, PlayerCo
     }
     
     // If the rule is enabled and meeples are present: Remove one meeple from each hex
-    if (rules.remove_meeple_on_trade_route) {
+    if (rules.remove_meeple_on_trade_route && !rules.traders_removal) {
         for (const HexCoord& hex : hexes) {
             const auto& meeples = GetMeeplesAt(hex);
             if (!meeples.empty()) {

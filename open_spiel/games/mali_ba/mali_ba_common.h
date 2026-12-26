@@ -119,7 +119,11 @@ namespace open_spiel
       // Only for seats that choose their own goods (SetGoodsChoiceSeats; human play).
       // Training never enters them.
       kUpgradePayment = 10,    // pay for an upgrade: one rare good, or common goods one at a time
-      kIncomeChoice = 11       // pick the goods for one income source that offers a choice
+      kIncomeChoice = 11,      // pick the goods for one income source that offers a choice
+      // meeple_removal = traders (0.9E01), for seats that choose (SetGoodsChoiceSeats);
+      // bots remove and pay by a fixed rule, so training never enters them.
+      kMeepleRemoval = 12,     // pick the hex of the next meeple to remove (kHexSelectionBase + hex)
+      kShortfallPayment = 13   // pay goods for meeples there were too few to remove
     };
     std::ostream &operator<<(std::ostream &os, const Phase &phase);
 
@@ -406,6 +410,29 @@ namespace open_spiel
       // A route that holds every center of one of the player's routes, and more, may
       // extend it: the new route replaces that one (off in 0.8D).
       bool allow_route_extension = false;
+
+      // Meeple removal (ini meeple_removal). false = "classic", the 0.8D rules: a post
+      // takes its hex's meeple (or a common good), and remove_meeple_on_upgrade /
+      // remove_meeple_on_trade_route apply. true = "traders" (0.9E01): after a mancala
+      // move traders_remove_mancala_end meeples (+ traders_remove_post with a post),
+      // after an upgrade traders_remove_upgrade, after a route traders_remove_route[its
+      // length - min_hexes_for_trade_route] (each length past the list one more than
+      // the last). The player picks each from the current hex and its six neighbours.
+      // With too few there, all are removed; for the actions in traders_shortfall_*
+      // each missing meeple costs traders_shortfall_common common goods or
+      // traders_shortfall_rare of one rare good (0 = that kind can't pay), or all of
+      // the player's goods when they have too few.
+      bool traders_removal = false;
+      int traders_remove_mancala_end = 1;
+      int traders_remove_post = 2;
+      int traders_remove_upgrade = 2;
+      std::vector<int> traders_remove_route = {2, 3, 4, 5};
+      int traders_shortfall_common = 2;
+      int traders_shortfall_rare = 1;
+      bool traders_shortfall_mancala = false;
+      bool traders_shortfall_post = false;
+      bool traders_shortfall_upgrade = true;
+      bool traders_shortfall_route = true;
       bool free_action_trade_routes = false;  // Default to declare route = standalone action
 
       // End Game Trigger Rules
@@ -460,6 +487,15 @@ namespace open_spiel
         {8,60}, {9,75}, {10,90}, {11,110}
       };
       int score_unique_goods_bonus = 20; // additional pts for each set beyond 11
+      // Sets of goods (0.9E01): at most set_max_kinds types in one set (0 = no limit,
+      // 0.8D), only the best sets_scored sets score (0 = all, 0.8D), and whether rare
+      // goods count (true, 0.8D). The player's goods are split into sets in the way
+      // that scores most (with no limits: the 0.8D greedy sets).
+      int set_max_kinds = 0;
+      int sets_scored = 0;
+      bool sets_include_rare = true;
+      // Points for the player who triggers the end of the game (0, as in 0.8D).
+      int end_game_trigger_bonus = 0;
       // Map for regions crossed points (per route)
       std::map<int, int> score_regions_crossed = {
         {1,4}, {2,8}, {3,12}, {4,17}, {5,23}, {6,30}

@@ -169,6 +169,9 @@ namespace mali_ba
         std::string GetScoreBreakdownString() const;
         // Every player's current score, as the game would score it if it ended now.
         std::vector<double> ComputeScores(bool log_breakdown = false) const;
+        // Points for a player's goods as sets (set_max_kinds, sets_scored,
+        // sets_include_rare): the split that scores most.
+        int GoodsSetPoints(Player player) const;
 
         
         // --- Make GetRNG() a const method ---
@@ -312,9 +315,42 @@ namespace mali_ba
         IncomeOutcome pending_income_;                  // kIncomeChoice: fixed income + choices made
         std::vector<PendingIncomeChoice> pending_income_choices_;  // kIncomeChoice: still to choose, in order
 
+        // --- Meeple removal, meeple_removal = traders (0.9E01) ---
+        // A removal is a queue of segments done in order, each taking `count` meeples
+        // from removal_hex_ and its six neighbours; `pays`: meeples there were too few
+        // to remove are paid for in goods (kShortfallPayment). Then removal_then_ says
+        // how the turn goes on. Seats that choose (ChoosesOwnGoods) pick each meeple
+        // and the goods; the engine does it for everyone else, and whenever only one
+        // choice is possible.
+        struct RemovalSegment { int count = 0; bool pays = false; };
+        std::vector<RemovalSegment> removal_queue_;
+        int removal_left_ = 0;            // meeples still to remove in the current segment
+        bool removal_pays_ = false;       // the current segment pays for missing meeples
+        HexCoord removal_hex_;            // the current hex (landing, upgraded or the route's)
+        int removal_then_ = 0;            // 1 = offer a route or end the turn; 2 = end the turn
+        int shortfall_units_ = 0;         // kShortfallPayment: missing meeples still to pay for
+        int shortfall_common_paid_ = 0;   // common goods paid toward the current missing meeple
+
         bool HasUpgradePaymentChoice(Player player) const;
         void FinishUpgrade();                           // convert the post, then offer a route or end the turn
         void BuildIncomeChoices();                      // fills pending_income_ and pending_income_choices_
+
+        // Turn flow after a mancala move (with or without a post), an upgrade, a route:
+        // classic goes straight on; traders removes meeples first (ContinueRemoval).
+        void RouteOrEndTurn();
+        void AfterMancala(bool placed_post);
+        void AfterUpgrade();
+        void AfterRoute(int route_length);
+        int RouteRemovalCost(int route_length) const;
+        void StartRemoval(const HexCoord& hex, const std::vector<RemovalSegment>& segments, int then);
+        void ContinueRemoval();                         // until a seat must choose, or the removal is done
+        std::vector<HexCoord> RemovalHexes() const;     // removal_hex_ and neighbours that hold meeples
+        HexCoord BotRemovalHex() const;                 // the fixed rule for seats that don't choose
+        bool ShortfallFeasible(int units, int partial, int commons,
+                               const std::map<std::string, int>& rares) const;
+        std::vector<Action> ShortfallActions() const;   // the payments that still let the rest be paid
+        Action BotShortfallAction(const std::vector<Action>& actions) const;
+        void PayShortfall(Action action);
         void ApplyIncomeOutcome(const IncomeOutcome& outcome);
         std::string IncomeOutcomeToString(const IncomeOutcome& outcome) const;
 

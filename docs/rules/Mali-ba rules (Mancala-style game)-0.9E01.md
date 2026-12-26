@@ -1,6 +1,6 @@
 # **Mali-ba: Rules Summary 0.9E01**
 
-*Version 0.9E01 (26 December 2026): the rules for the E series of trainings. Draft: some of these rules are not yet in the game engine (see the notes at the end). The previous version is 0.8D (git tag `rules-0.8D`).*
+*Version 0.9E01 (26 December 2026): the rules for the E series of trainings. Draft: the game engine plays all of these rules with the settings at the end; the game server's clients can't yet show the meeple and goods choices. The previous version is 0.8D (git tag `rules-0.8D`).*
 
 **What changed from 0.8D:**
 
@@ -209,7 +209,7 @@ The board is divided into geographical regions, and every hex belongs to one of 
 
 ### **Notes for the game engine (not rules)**
 
-These settings in `mali_ba.ini` give the rules above. Settings marked *new* are not yet in the engine; their names are proposals (see `docs/design/ROADMAP-0.9E01.md`). Every new setting's built-in default keeps the 0.8D rule, so the D series still plays as before.
+These settings in `mali_ba.ini` give the rules above. Settings marked *new* were added for 0.9E01 (checked by `check_traders`). Every new setting's built-in default keeps the 0.8D rule, so the D series still plays as before. Players who don't choose for themselves (bots) remove meeples from the hex with the most, and pay with a rare good they have more than one of, else the common goods they hold most of.
 
 | Setting | 0.9E01 value | 0.8D value | Meaning |
 | :--- | :--- | :--- | :--- |

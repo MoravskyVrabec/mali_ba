@@ -238,6 +238,21 @@ std::string Mali_BaState::Serialize() const {
                 j_mid_turn["upgradeCommonPaid"] = upgrade_common_paid_;
                 j_mid_turn["upgradeCostCommon"] = GetGame()->GetRules().upgrade_cost_common;
             }
+            // meeple_removal = traders: a removal or a shortfall payment in progress.
+            if (current_phase_ == Phase::kMeepleRemoval || current_phase_ == Phase::kShortfallPayment) {
+                const GameRules& rules = GetGame()->GetRules();
+                j_mid_turn["removalHex"] = HexCoordToJsonString(removal_hex_);
+                j_mid_turn["removalLeft"] = removal_left_;
+                j_mid_turn["removalPays"] = removal_pays_;
+                json j_queue = json::array();
+                for (const auto& seg : removal_queue_) j_queue.push_back({seg.count, seg.pays});
+                j_mid_turn["removalQueue"] = j_queue;
+                j_mid_turn["removalThen"] = removal_then_;
+                j_mid_turn["shortfallUnits"] = shortfall_units_;
+                j_mid_turn["shortfallCommonPaid"] = shortfall_common_paid_;
+                j_mid_turn["shortfallCommon"] = rules.traders_shortfall_common;
+                j_mid_turn["shortfallRare"] = rules.traders_shortfall_rare;
+            }
             if (current_phase_ == Phase::kIncomeChoice && !pending_income_choices_.empty()) {
                 j_mid_turn["incomeChoiceHex"] = HexCoordToJsonString(pending_income_choices_.front().hex);
                 j_mid_turn["incomeChoicesLeft"] = static_cast<int>(pending_income_choices_.size());

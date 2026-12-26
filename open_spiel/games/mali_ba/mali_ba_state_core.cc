@@ -200,7 +200,14 @@ namespace open_spiel
               pending_upgrade_hex_(other.pending_upgrade_hex_),
               upgrade_common_paid_(other.upgrade_common_paid_),
               pending_income_(other.pending_income_),
-              pending_income_choices_(other.pending_income_choices_)
+              pending_income_choices_(other.pending_income_choices_),
+              removal_queue_(other.removal_queue_),
+              removal_left_(other.removal_left_),
+              removal_pays_(other.removal_pays_),
+              removal_hex_(other.removal_hex_),
+              removal_then_(other.removal_then_),
+              shortfall_units_(other.shortfall_units_),
+              shortfall_common_paid_(other.shortfall_common_paid_)
         {
             // Caches are intentionally NOT copied. They will be regenerated on the clone when needed.
             // Copy the cumulative returns
@@ -518,6 +525,21 @@ namespace open_spiel
                         }
                     }
                     std::sort(result.actions.begin(), result.actions.end());
+                    break;
+                }
+
+                // Traders (seats that choose): the hex of the next meeple to remove.
+                case Phase::kMeepleRemoval: {
+                    for (const HexCoord& h : RemovalHexes())
+                        result.actions.push_back(kHexSelectionBase + GetGame()->CoordToIndex(h));
+                    std::sort(result.actions.begin(), result.actions.end());
+                    break;
+                }
+
+                // Traders (seats that choose): pay for missing meeples, a common good at
+                // a time (kPaymentBase + index) or a rare good (kRouteBase + index).
+                case Phase::kShortfallPayment: {
+                    result.actions = ShortfallActions();
                     break;
                 }
 
@@ -969,7 +991,248 @@ namespace open_spiel
             UpgradeTradingPost(pending_upgrade_hex_, current_player_color_);
             last_action_hex_ = pending_upgrade_hex_;
             upgrade_common_paid_ = 0;
+            AfterUpgrade();
+        }
+
+        // =====================================================================
+        // Turn flow and meeple removal (meeple_removal = traders, 0.9E01)
+        // =====================================================================
+        void Mali_BaState::RouteOrEndTurn() {
             if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+        }
+
+        void Mali_BaState::AfterMancala(bool placed_post) {
+            const GameRules& rules = GetGame()->GetRules();
+            if (!rules.traders_removal) { RouteOrEndTurn(); return; }
+            std::vector<RemovalSegment> segments = {
+                {rules.traders_remove_mancala_end, rules.traders_shortfall_mancala}};
+            if (placed_post) segments.push_back({rules.traders_remove_post, rules.traders_shortfall_post});
+            StartRemoval(last_action_hex_, segments, /*then=*/1);
+        }
+
+        void Mali_BaState::AfterUpgrade() {
+            const GameRules& rules = GetGame()->GetRules();
+            if (!rules.traders_removal) { RouteOrEndTurn(); return; }
+            StartRemoval(last_action_hex_,
+                         {{rules.traders_remove_upgrade, rules.traders_shortfall_upgrade}}, /*then=*/1);
+        }
+
+        void Mali_BaState::AfterRoute(int route_length) {
+            const GameRules& rules = GetGame()->GetRules();
+            StartRemoval(last_action_hex_,
+                         {{RouteRemovalCost(route_length), rules.traders_shortfall_route}}, /*then=*/2);
+        }
+
+        // traders_remove_route lists the cost from the shortest route up; each length
+        // past the list costs one more than the last entry.
+        int Mali_BaState::RouteRemovalCost(int route_length) const {
+            const GameRules& rules = GetGame()->GetRules();
+            const auto& costs = rules.traders_remove_route;
+            const int i = std::max(0, route_length - rules.min_hexes_for_trade_route);
+            if (i < static_cast<int>(costs.size())) return costs[i];
+            return costs.back() + (i - static_cast<int>(costs.size()) + 1);
+        }
+
+        void Mali_BaState::StartRemoval(const HexCoord& hex, const std::vector<RemovalSegment>& segments,
+                                        int then) {
+            removal_hex_ = hex;
+            removal_queue_ = segments;
+            removal_left_ = 0;
+            removal_pays_ = false;
+            removal_then_ = then;
+            shortfall_units_ = 0;
+            shortfall_common_paid_ = 0;
+            ContinueRemoval();
+        }
+
+        std::vector<HexCoord> Mali_BaState::RemovalHexes() const {
+            std::vector<HexCoord> out;
+            if (!GetMeeplesAt(removal_hex_).empty()) out.push_back(removal_hex_);
+            for (int d = 0; d < 6; ++d) {
+                const HexCoord h = removal_hex_ + kHexDirections[d];
+                if (IsValidHex(h) && !GetMeeplesAt(h).empty()) out.push_back(h);
+            }
+            return out;
+        }
+
+        // The fixed rule: the hex with the most meeples; on a tie one without the
+        // player's own token, then the first in RemovalHexes order (the current hex,
+        // then the six directions).
+        HexCoord Mali_BaState::BotRemovalHex() const {
+            const auto hexes = RemovalHexes();
+            HexCoord best = hexes.front();
+            int best_n = -1;
+            bool best_own = true;
+            for (const HexCoord& h : hexes) {
+                const int n = static_cast<int>(GetMeeplesAt(h).size());
+                const bool own = HasTokenAt(h, current_player_color_);
+                if (n > best_n || (n == best_n && best_own && !own)) {
+                    best = h; best_n = n; best_own = own;
+                }
+            }
+            return best;
+        }
+
+        // Runs the removal until a seat must choose (kMeepleRemoval, kShortfallPayment)
+        // or it is done, then goes on with the turn (removal_then_).
+        void Mali_BaState::ContinueRemoval() {
+            const GameRules& rules = GetGame()->GetRules();
+            const bool chooses = ChoosesOwnGoods(current_player_id_);
+            while (true) {
+                if (shortfall_units_ > 0) {
+                    int commons = 0;
+                    for (const auto& [name, count] : GetPlayerCommonGoods(current_player_id_))
+                        commons += std::max(0, count);
+                    const auto& rares = GetPlayerRareGoods(current_player_id_);
+                    if (!ShortfallFeasible(shortfall_units_, shortfall_common_paid_, commons, rares)) {
+                        // Too few goods: all the goods that can pay are turned in.
+                        if (rules.traders_shortfall_common > 0)
+                            for (auto& [name, count] : common_goods_[current_player_id_]) count = 0;
+                        if (rules.traders_shortfall_rare > 0)
+                            for (auto& [name, count] : rare_goods_[current_player_id_]) count = 0;
+                        shortfall_units_ = 0;
+                        shortfall_common_paid_ = 0;
+                        continue;
+                    }
+                    const auto actions = ShortfallActions();
+                    if (actions.empty()) {          // cannot happen when feasible; never loop
+                        shortfall_units_ = 0;
+                        shortfall_common_paid_ = 0;
+                        continue;
+                    }
+                    if (actions.size() > 1 && chooses) {
+                        current_phase_ = Phase::kShortfallPayment;
+                        return;
+                    }
+                    PayShortfall(actions.size() == 1 ? actions[0] : BotShortfallAction(actions));
+                    continue;
+                }
+                if (removal_left_ > 0) {
+                    const auto hexes = RemovalHexes();
+                    int available = 0;
+                    for (const HexCoord& h : hexes) available += static_cast<int>(GetMeeplesAt(h).size());
+                    if (available <= removal_left_) {
+                        // Too few (or just enough): all of them go; the rest may cost goods.
+                        for (const HexCoord& h : hexes) hex_meeples_[h].clear();
+                        const int missing = removal_left_ - available;
+                        removal_left_ = 0;
+                        const bool can_pay = rules.traders_shortfall_common > 0 || rules.traders_shortfall_rare > 0;
+                        if (removal_pays_ && missing > 0 && can_pay) {
+                            shortfall_units_ = missing;
+                            shortfall_common_paid_ = 0;
+                        }
+                        continue;
+                    }
+                    if (hexes.size() > 1 && chooses) {
+                        current_phase_ = Phase::kMeepleRemoval;
+                        return;
+                    }
+                    RemoveMeepleAt(hexes.size() == 1 ? hexes[0] : BotRemovalHex(), 0);
+                    removal_left_--;
+                    continue;
+                }
+                if (!removal_queue_.empty()) {
+                    removal_left_ = std::max(0, removal_queue_.front().count);
+                    removal_pays_ = removal_queue_.front().pays;
+                    removal_queue_.erase(removal_queue_.begin());
+                    continue;
+                }
+                const int then = removal_then_;
+                removal_then_ = 0;
+                if (then == 1) RouteOrEndTurn(); else EndTurn();
+                return;
+            }
+        }
+
+        // Can `units` missing meeples still be paid for, with `partial` common goods
+        // already paid toward the first? Each costs traders_shortfall_common common
+        // goods (any mix) or traders_shortfall_rare of one rare good.
+        bool Mali_BaState::ShortfallFeasible(int units, int partial, int commons,
+                                             const std::map<std::string, int>& rares) const {
+            const GameRules& rules = GetGame()->GetRules();
+            const int cc = rules.traders_shortfall_common, rr = rules.traders_shortfall_rare;
+            if (units <= 0) return true;
+            int rare_units = 0;
+            if (rr > 0) for (const auto& [name, count] : rares) rare_units += std::max(0, count) / rr;
+            if (partial > 0) {
+                if (cc <= 0 || commons < cc - partial) return false;
+                commons -= cc - partial;
+                units -= 1;
+            }
+            const int common_units = cc > 0 ? commons / cc : 0;
+            return rare_units + common_units >= units;
+        }
+
+        std::vector<Action> Mali_BaState::ShortfallActions() const {
+            const GameRules& rules = GetGame()->GetRules();
+            const auto& gm = GoodsManager::GetInstance();
+            const int cc = rules.traders_shortfall_common, rr = rules.traders_shortfall_rare;
+            const auto& rares = GetPlayerRareGoods(current_player_id_);
+            int commons = 0;
+            for (const auto& [name, count] : GetPlayerCommonGoods(current_player_id_)) commons += std::max(0, count);
+            std::vector<Action> actions;
+            if (rr > 0 && shortfall_common_paid_ == 0) {
+                for (const auto& [name, count] : rares) {
+                    const int id = gm.GetRareGoodIndex(name);
+                    if (count < rr || id < 0) continue;
+                    std::map<std::string, int> after = rares;
+                    after[name] -= rr;
+                    if (ShortfallFeasible(shortfall_units_ - 1, 0, commons, after))
+                        actions.push_back(kRouteBase + id);
+                }
+            }
+            if (cc > 0) {
+                const bool completes = shortfall_common_paid_ + 1 >= cc;
+                const bool ok = completes
+                    ? ShortfallFeasible(shortfall_units_ - 1, 0, commons - 1, rares)
+                    : ShortfallFeasible(shortfall_units_, shortfall_common_paid_ + 1, commons - 1, rares);
+                if (ok) {
+                    for (const auto& [name, count] : GetPlayerCommonGoods(current_player_id_)) {
+                        const int id = gm.GetCommonGoodIndex(name);
+                        if (count > 0 && id >= 0) actions.push_back(kPaymentBase + id);
+                    }
+                }
+            }
+            std::sort(actions.begin(), actions.end());
+            return actions;
+        }
+
+        // The fixed rule, like the engine's upgrade payment: a rare good the player has
+        // more than one of, else the common good they hold most of, else a rare good.
+        Action Mali_BaState::BotShortfallAction(const std::vector<Action>& actions) const {
+            const auto& gm = GoodsManager::GetInstance();
+            Action best_rare_surplus = kInvalidAction, best_common = kInvalidAction, any_rare = kInvalidAction;
+            int best_common_n = 0;
+            for (Action a : actions) {
+                if (a >= kRouteBase) {
+                    const int n = GetRareGoodCount(current_player_id_, gm.GetRareGoodsList()[a - kRouteBase]);
+                    if (n > 1 && best_rare_surplus == kInvalidAction) best_rare_surplus = a;
+                    if (any_rare == kInvalidAction) any_rare = a;
+                } else {
+                    const int n = GetCommonGoodCount(current_player_id_, gm.GetCommonGoodsList()[a - kPaymentBase]);
+                    if (n > best_common_n) { best_common_n = n; best_common = a; }
+                }
+            }
+            if (best_rare_surplus != kInvalidAction && shortfall_common_paid_ == 0) return best_rare_surplus;
+            if (best_common != kInvalidAction) return best_common;
+            return any_rare != kInvalidAction ? any_rare : actions.front();
+        }
+
+        void Mali_BaState::PayShortfall(Action action) {
+            const GameRules& rules = GetGame()->GetRules();
+            const auto& gm = GoodsManager::GetInstance();
+            if (action >= kRouteBase) {
+                rare_goods_[current_player_id_][gm.GetRareGoodsList()[action - kRouteBase]] -=
+                    rules.traders_shortfall_rare;
+                shortfall_units_--;
+                shortfall_common_paid_ = 0;
+            } else {
+                common_goods_[current_player_id_][gm.GetCommonGoodsList()[action - kPaymentBase]] -= 1;
+                if (++shortfall_common_paid_ >= rules.traders_shortfall_common) {
+                    shortfall_units_--;
+                    shortfall_common_paid_ = 0;
+                }
+            }
         }
 
         // Income as the rules give it, for a seat that chooses its own goods. Sources with
@@ -1222,10 +1485,7 @@ namespace open_spiel
                             break;
                         }
                         ApplyTradingPostUpgrade(last_action_hex_);
-
-                        {
-                            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
-                        }
+                        AfterUpgrade();
                     }
                     else if (action >= kMancalaStartBase && action < kUpgradeBase) {
                         int hex_index = action - kMancalaStartBase;
@@ -1260,7 +1520,7 @@ namespace open_spiel
                         meeples_in_hand_.clear();
                         last_action_hex_ = current_mancala_hex_;
                         if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                            AfterMancala(false);
                         } else {
                             current_phase_ = Phase::kOptionalPost;
                         }
@@ -1285,7 +1545,7 @@ namespace open_spiel
                         // Token is boxed in: stay on current hex.
                         last_action_hex_ = current_mancala_hex_;
                         if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                            if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                            AfterMancala(false);
                         } else {
                             current_phase_ = Phase::kOptionalPost;
                         }
@@ -1299,7 +1559,7 @@ namespace open_spiel
                     last_action_hex_ = current_mancala_hex_;
 
                     if (!CanPlaceTradingPostAt(last_action_hex_, current_player_color_)) {
-                        if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                        AfterMancala(false);
                     } else {
                         current_phase_ = Phase::kOptionalPost;
                     }
@@ -1308,7 +1568,11 @@ namespace open_spiel
 
                 case Phase::kOptionalPost: {
                     if (action == kPassAction) {
-                        if (!HasRouteOptions()) { EndTurn(); } else { current_phase_ = Phase::kOptionalRoute; }
+                        AfterMancala(false);
+                    } else if (action == kPlacePostAction && GetGame()->GetRules().traders_removal) {
+                        // Traders: a post costs no meeple or good here; the removal follows.
+                        AddTradingPost(last_action_hex_, current_player_color_, TradePostType::kPost);
+                        AfterMancala(true);
                     } else if (action == kPlacePostAction) {
                         if (!GetMeeplesAt(last_action_hex_).empty()) {
                             RemoveMeepleAt(last_action_hex_, 0);
@@ -1341,7 +1605,13 @@ namespace open_spiel
 
                         // Safety check in case heuristic route building mismatches
                         if (route_id < possible_routes.size()) {
-                            DeclareRouteOption(possible_routes[route_id], current_player_color_);
+                            const int length = static_cast<int>(possible_routes[route_id].hexes.size());
+                            const bool declared =
+                                DeclareRouteOption(possible_routes[route_id], current_player_color_);
+                            if (declared && GetGame()->GetRules().traders_removal) {
+                                AfterRoute(length);     // removes the route's meeples, then ends the turn
+                                break;
+                            }
                         }
                     }
                     
@@ -1368,6 +1638,20 @@ namespace open_spiel
                         paid_in_full = ++upgrade_common_paid_ >= rules.upgrade_cost_common;
                     }
                     if (paid_in_full) FinishUpgrade();
+                    break;
+                }
+
+                case Phase::kMeepleRemoval: {
+                    const HexCoord hex = GetGame()->IndexToCoord(static_cast<int>(action - kHexSelectionBase));
+                    RemoveMeepleAt(hex, 0);
+                    removal_left_--;
+                    ContinueRemoval();
+                    break;
+                }
+
+                case Phase::kShortfallPayment: {
+                    PayShortfall(action);
+                    ContinueRemoval();
                     break;
                 }
 
@@ -1426,7 +1710,8 @@ namespace open_spiel
             if (action >= kHexSelectionBase && action < kUpgradeBase) {
                 int hex_index = action - kHexSelectionBase;
                 if (hex_index >= 0 && hex_index < GetGame()->NumHexes()) {
-                    return absl::StrCat("PlaceToken_", GetGame()->IndexToCoord(hex_index).ToString());
+                    return absl::StrCat(current_phase_ == Phase::kMeepleRemoval ? "RemoveMeeple_" : "PlaceToken_",
+                                        GetGame()->IndexToCoord(hex_index).ToString());
                 }
             }
             if (action >= kUpgradeBase && action < kPaymentBase) {
@@ -1439,7 +1724,8 @@ namespace open_spiel
                 return absl::StrCat("PayGood_", action - kPaymentBase);
             }
             // In the goods-choice phases the route range means something else.
-            if (action >= kRouteBase && current_phase_ == Phase::kUpgradePayment) {
+            if (action >= kRouteBase && (current_phase_ == Phase::kUpgradePayment ||
+                                         current_phase_ == Phase::kShortfallPayment)) {
                 return absl::StrCat("PayRare_", action - kRouteBase);
             }
             if (action >= kRouteBase && current_phase_ == Phase::kIncomeChoice) {
@@ -1828,31 +2114,7 @@ namespace open_spiel
             }
 
             // Unique goods sets
-            for (Player p = 0; p < n; ++p) {
-                std::map<std::string, int> all_goods;
-                for (const auto& [name, count] : GetPlayerCommonGoods(p))
-                    if (count > 0) all_goods[name] = count;
-                for (const auto& [name, count] : GetPlayerRareGoods(p))
-                    if (count > 0) all_goods[name] += count;
-
-                while (!all_goods.empty()) {
-                    int set_size = (int)all_goods.size();
-                    if (set_size >= 12) {
-                        int extras = set_size - 11;
-                        unique_goods_scores[p] += rules.score_unique_goods.rbegin()->second
-                                                + extras * rules.score_unique_goods_bonus;
-                    } else {
-                        auto it = rules.score_unique_goods.find(set_size);
-                        if (it != rules.score_unique_goods.end())
-                            unique_goods_scores[p] += it->second;
-                    }
-                    std::vector<std::string> to_remove;
-                    for (auto& [name, count] : all_goods) {
-                        if (--count == 0) to_remove.push_back(name);
-                    }
-                    for (const auto& name : to_remove) all_goods.erase(name);
-                }
-            }
+            for (Player p = 0; p < n; ++p) unique_goods_scores[p] = GoodsSetPoints(p);
 
             // Longest route ranking
             std::vector<std::pair<int, Player>> route_lengths;
@@ -1916,9 +2178,10 @@ namespace open_spiel
             std::string out;
             out += "\n========== FINAL SCORE BREAKDOWN ==========\n";
             for (Player p = 0; p < n; ++p) {
+                const double bonus = (p == game_end_triggered_by_player_) ? rules.end_game_trigger_bonus : 0;
                 double total = infrastructure_scores[p] + unique_goods_scores[p]
                              + longest_route_scores[p] + region_control_scores[p]
-                             + regions_crossed_scores[p];
+                             + regions_crossed_scores[p] + bonus;
                 out += absl::StrCat("Player ", p + 1, " (", PlayerColorToString(GetPlayerColor(p)), ")"
                                     "  TOTAL: ", total, "\n");
                 out += absl::StrCat("  Posts (", post_counts[p], "x", rules.score_trading_post,
@@ -1930,6 +2193,8 @@ namespace open_spiel
                 out += absl::StrCat("  Longest route ranking:        ", longest_route_scores[p], " pts\n");
                 out += absl::StrCat("  Regions crossed (per route):  ", regions_crossed_scores[p], " pts\n");
                 out += absl::StrCat("  Region control:               ", region_control_scores[p], " pts\n");
+                if (bonus != 0)
+                    out += absl::StrCat("  Ending the game:              ", bonus, " pts\n");
                 // Rare goods inventory
                 if (!rare[p].empty()) {
                     out += "  Rare goods (";
@@ -1946,6 +2211,53 @@ namespace open_spiel
             }
             out += "============================================\n";
             return out;
+        }
+
+        // Points for one player's goods as sets. A set holds at most one good of each
+        // type and at most set_max_kinds types (0 = no limit); only the best
+        // sets_scored sets score (0 = all); rare goods count when sets_include_rare.
+        // Sets are built largest first: set t gets as many types as are left, where
+        // G(t) = sum over types of min(count, t) bounds the first t sets together (each
+        // set takes a type at most once). Taking the most each time maximises every
+        // partial sum, and the points table rises ever faster, so this split scores
+        // most. With no limits it is the 0.8D rule exactly: set t holds every type of
+        // which the player has t or more.
+        int Mali_BaState::GoodsSetPoints(Player player) const {
+            const GameRules& rules = GetGame()->GetRules();
+            // Goods by type, as the 0.8D code counted them (a rare good with a common
+            // good's name, which never happens, would add to it).
+            std::map<std::string, int> by_type;
+            for (const auto& [name, count] : GetPlayerCommonGoods(player))
+                if (count > 0) by_type[name] = count;
+            if (rules.sets_include_rare) {
+                for (const auto& [name, count] : GetPlayerRareGoods(player))
+                    if (count > 0) by_type[name] += count;
+            }
+            std::vector<int> counts;
+            for (const auto& [name, count] : by_type) counts.push_back(count);
+            if (counts.empty()) return 0;
+            const int max_count = *std::max_element(counts.begin(), counts.end());
+            const int num_sets = rules.sets_scored > 0 ? std::min(rules.sets_scored, max_count) : max_count;
+            auto points = [&rules](int size) {
+                if (size <= 0) return 0;
+                if (size >= 12) {
+                    return rules.score_unique_goods.rbegin()->second
+                         + (size - 11) * rules.score_unique_goods_bonus;
+                }
+                auto it = rules.score_unique_goods.find(size);
+                return it != rules.score_unique_goods.end() ? it->second : 0;
+            };
+            int total = 0, used = 0;
+            for (int t = 1; t <= num_sets; ++t) {
+                int g = 0;
+                for (int c : counts) g += std::min(c, t);
+                int size = g - used;
+                if (rules.set_max_kinds > 0) size = std::min(size, rules.set_max_kinds);
+                if (size <= 0) break;
+                total += points(size);
+                used += size;
+            }
+            return total;
         }
 
         // Current score of every player, computed exactly as at game end. Returns()
@@ -1977,54 +2289,8 @@ namespace open_spiel
                 }
             }
 
-            // --- 2. Unique resource sets (common + rare goods combined) ---
-            // Count how many distinct resource types each player holds at least 1 of,
-            // then apply the exponential scoring table repeatedly for each full set.
-            for (Player p = 0; p < NumPlayers(); ++p) {
-                std::set<std::string> held_types;
-                for (const auto& [name, count] : GetPlayerCommonGoods(p))
-                    if (count > 0) held_types.insert(name);
-                for (const auto& [name, count] : GetPlayerRareGoods(p))
-                    if (count > 0) held_types.insert(name);
-
-                // Build a frequency map: how many of each resource type
-                std::map<std::string, int> all_goods;
-                for (const auto& [name, count] : GetPlayerCommonGoods(p))
-                    if (count > 0) all_goods[name] = count;
-                for (const auto& [name, count] : GetPlayerRareGoods(p))
-                    if (count > 0) all_goods[name] += count;
-
-                // Score each complete "set" of unique resources.
-                // A set is the largest collection where every type is represented.
-                // Repeat until all resources are exhausted.
-                bool has_goods = !all_goods.empty();
-                while (has_goods) {
-                    // Find the minimum count across all held types (size of next set)
-                    int set_size = static_cast<int>(all_goods.size());
-                    if (set_size == 0) break;
-
-                    // Score this set
-                    if (set_size >= 12) {
-                        // 11 + extras beyond 11
-                        int extras = set_size - 11;
-                        unique_goods_scores[p] += rules.score_unique_goods.rbegin()->second
-                                                + extras * rules.score_unique_goods_bonus;
-                    } else {
-                        auto it = rules.score_unique_goods.find(set_size);
-                        if (it != rules.score_unique_goods.end())
-                            unique_goods_scores[p] += it->second;
-                    }
-
-                    // Consume one unit of each type; remove exhausted types
-                    std::vector<std::string> to_remove;
-                    for (auto& [name, count] : all_goods) {
-                        count--;
-                        if (count == 0) to_remove.push_back(name);
-                    }
-                    for (const auto& name : to_remove) all_goods.erase(name);
-                    has_goods = !all_goods.empty();
-                }
-            }
+            // --- 2. Unique resource sets (GoodsSetPoints) ---
+            for (Player p = 0; p < NumPlayers(); ++p) unique_goods_scores[p] = GoodsSetPoints(p);
 
             // --- 3. Longest route bonus (1st=11, 2nd=7, 3rd=4; ties share) ---
             std::vector<std::pair<int, Player>> player_route_lengths;
@@ -2084,7 +2350,8 @@ namespace open_spiel
                             unique_goods_scores[p] +
                             longest_route_scores[p] +
                             region_control_scores[p] +
-                            regions_crossed_scores[p];
+                            regions_crossed_scores[p] +
+                            (p == game_end_triggered_by_player_ ? rules.end_game_trigger_bonus : 0);
 
                 if (!log_breakdown) continue;
                 LOG_DEBUG("--- Player ", p, " (", PlayerColorToString(GetPlayerColor(p)), ") Score: ", scores[p], " ---");

@@ -179,7 +179,14 @@ E. **Bots' input for the new rules.** Whether the networks need a route-shape or
 1. Write the 0.9E01 rules document. Draft done 26 December:
    `docs/rules/Mali-ba rules (Mancala-style game)-0.9E01.md`.
 2. Code the engine switches (Claude edits, Rob builds), with a check script per rule.
-3. Client support in web and pygame, each tested headlessly.
+   Done 26 December: `meeple_removal = traders` with the shortfall payments, the
+   set switches and `end_game_trigger_bonus`; `check_traders` OK, and the 0.8D
+   checks and the game server's goods tests still pass. Seats that choose their own
+   goods (humans) pick the meeples and payment goods (phases MeepleRemoval and
+   ShortfallPayment); bots use a fixed rule, so training never enters those phases.
+3. Client support in web and pygame, each tested headlessly: the meeple and goods
+   choices, the route markers on the main board, and the new set rules in
+   `play/goods.py` and the goods popups.
 4. Play test games with the 0.9E01 ini in both clients.
 5. Commit, tag `rules-0.9E01`, start E-series training: from scratch or from
    heuristic pretraining (to decide then), since D checkpoints won't play the E rules.

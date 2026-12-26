@@ -514,6 +514,58 @@ namespace open_spiel
                 "starting_rare_goods_by_seat", seat_list_param("starting_rare_goods_by_seat"));
             rules_.serpentine_token_placement = get_effective_param("serpentine_token_placement", false);
             rules_.end_game_finish_round = get_effective_param("end_game_finish_round", false);
+
+            // --- 0.9E01 switches; each default keeps the 0.8D rule ---
+            {
+                const std::string removal = absl::AsciiStrToLower(
+                    get_effective_param("meeple_removal", std::string("classic")));
+                if (removal != "classic" && removal != "traders")
+                    SpielFatalError(absl::StrCat("meeple_removal = ", removal, ": must be classic or traders"));
+                rules_.traders_removal = (removal == "traders");
+            }
+            rules_.traders_remove_mancala_end = get_effective_param("traders_remove_mancala_end", 1);
+            rules_.traders_remove_post = get_effective_param("traders_remove_post", 2);
+            rules_.traders_remove_upgrade = get_effective_param("traders_remove_upgrade", 2);
+            {
+                const std::string costs = seat_list_param("traders_remove_route");
+                if (!costs.empty()) rules_.traders_remove_route = ParseIntVector(costs);
+                if (rules_.traders_remove_route.empty())
+                    SpielFatalError("traders_remove_route needs at least one count, e.g. 2,3,4,5");
+                for (int c : rules_.traders_remove_route)
+                    if (c < 0) SpielFatalError("traders_remove_route counts must be 0 or more");
+            }
+            rules_.traders_shortfall_common = get_effective_param("traders_shortfall_common", 2);
+            rules_.traders_shortfall_rare = get_effective_param("traders_shortfall_rare", 1);
+            if (rules_.traders_shortfall_common < 0 || rules_.traders_shortfall_rare < 0)
+                SpielFatalError("traders_shortfall_common and traders_shortfall_rare must be 0 or more");
+            {
+                // Which removals pay for missing meeples: a list of mancala, post, upgrade,
+                // route; "none" (or empty) for none.
+                auto it = effective_params.find("traders_shortfall_actions");
+                std::string acts = "upgrade,route";
+                if (it != effective_params.end()) {
+                    acts = it->second.type() == GameParameter::Type::kString
+                               ? it->second.string_value() : std::string();
+                }
+                rules_.traders_shortfall_mancala = rules_.traders_shortfall_post = false;
+                rules_.traders_shortfall_upgrade = rules_.traders_shortfall_route = false;
+                for (absl::string_view part : absl::StrSplit(acts, ',')) {
+                    std::string a = absl::AsciiStrToLower(std::string(absl::StripAsciiWhitespace(part)));
+                    if (a.empty() || a == "none") continue;
+                    if (a == "mancala") rules_.traders_shortfall_mancala = true;
+                    else if (a == "post") rules_.traders_shortfall_post = true;
+                    else if (a == "upgrade") rules_.traders_shortfall_upgrade = true;
+                    else if (a == "route") rules_.traders_shortfall_route = true;
+                    else SpielFatalError(absl::StrCat("traders_shortfall_actions: unknown action ", a,
+                                                      " (use mancala, post, upgrade, route or none)"));
+                }
+            }
+            rules_.set_max_kinds = get_effective_param("set_max_kinds", 0);
+            rules_.sets_scored = get_effective_param("sets_scored", 0);
+            if (rules_.set_max_kinds < 0 || rules_.sets_scored < 0)
+                SpielFatalError("set_max_kinds and sets_scored must be 0 (no limit) or more");
+            rules_.sets_include_rare = get_effective_param("sets_include_rare", true);
+            rules_.end_game_trigger_bonus = get_effective_param("end_game_trigger_bonus", 0);
             rules_.main_play_start_seat = get_effective_param("main_play_start_seat", 0);
             rules_.block_consecutive_income = get_effective_param("block_consecutive_income", true);
             rules_.end_at_max_play_moves = get_effective_param("end_at_max_play_moves", true);
@@ -1103,6 +1155,22 @@ namespace open_spiel
                         }
                         state->upgrade_common_paid_ = j_mid.value("upgradeCommonPaid", 0);
                     }
+                    if (j_mid.contains("removalHex")) {
+                        if (auto hc = JsonStringToHexCoord(j_mid.at("removalHex").get<std::string>())) {
+                            state->removal_hex_ = *hc;
+                        }
+                        state->removal_left_ = j_mid.value("removalLeft", 0);
+                        state->removal_pays_ = j_mid.value("removalPays", false);
+                        state->removal_queue_.clear();
+                        if (j_mid.contains("removalQueue")) {
+                            for (const auto& seg : j_mid.at("removalQueue")) {
+                                state->removal_queue_.push_back({seg.at(0).get<int>(), seg.at(1).get<bool>()});
+                            }
+                        }
+                        state->removal_then_ = j_mid.value("removalThen", 0);
+                        state->shortfall_units_ = j_mid.value("shortfallUnits", 0);
+                        state->shortfall_common_paid_ = j_mid.value("shortfallCommonPaid", 0);
+                    }
                 }
 
             } catch (const std::exception &e) {
@@ -1179,6 +1247,8 @@ namespace open_spiel
                 case Phase::kGameOver:  os << "GameOver"; break;
                 case Phase::kUpgradePayment: os << "UpgradePayment"; break;
                 case Phase::kIncomeChoice:   os << "IncomeChoice"; break;
+                case Phase::kMeepleRemoval:  os << "MeepleRemoval"; break;
+                case Phase::kShortfallPayment: os << "ShortfallPayment"; break;
                 default: os << "UnknownPhase(" << static_cast<int>(phase) << ")";
             }
             return os;

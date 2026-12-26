@@ -39,6 +39,8 @@ void init_pyspiel_games_mali_ba(::pybind11::module &m) {
         .value("GAME_OVER", open_spiel::mali_ba::Phase::kGameOver)
         .value("UPGRADE_PAYMENT", open_spiel::mali_ba::Phase::kUpgradePayment)
         .value("INCOME_CHOICE", open_spiel::mali_ba::Phase::kIncomeChoice)
+        .value("MEEPLE_REMOVAL", open_spiel::mali_ba::Phase::kMeepleRemoval)
+        .value("SHORTFALL_PAYMENT", open_spiel::mali_ba::Phase::kShortfallPayment)
         .export_values();
         
     py::enum_<open_spiel::mali_ba::PlayerColor>(mali_ba, "Mali_BaPlayerColor")
