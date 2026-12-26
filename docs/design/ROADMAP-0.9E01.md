@@ -27,7 +27,8 @@ still open. The reasoning and measurements behind the decisions are in
 | `allow_route_extension` | false | true | a route containing every center of one of your routes replaces it |
 | `max_players` | 3 | 5 | the lobby offers 2 to `max_players` |
 | `centers_per_player` | -1 | to decide | |
-| `max_centers_per_route` | 5 | to decide (see open question A) | |
+| `max_centers_per_route` | 5 | 6 | decided 26 December |
+| `score_longest_routes` | 11,7,4 | likely 0,0,0 | open question A |
 | `rank_tie_scoring` | full | full (or share) | longest route and region control |
 | `end_game_finish_round` | false | true | a met end condition starts the final round |
 | `[AIBots]` `model_Np` | 3p: D042 | per E-series network | no model = no AI Bot for that count |
@@ -64,16 +65,19 @@ One rule replaces today's post payment (the landing hex's meeple, or a common go
 | Mancala move | 1 |
 | ... and a post placed | +2 |
 | Upgrade | 2 |
-| ... and a route declared | +2 |
+| ... and a route declared | +2 for 3 centers, +3 for 4, +4 for 5, +5 for 6 |
 
 The player chooses each meeple, from the current hex (landing or upgraded) and its
 neighbours, any colour, including hexes with other players' tokens. Removed meeples
-leave the game. If fewer are there, remove all, with no penalty. Posts no longer cost
+leave the game. If fewer are there, remove all, with no penalty (for routes this is
+still open: open question F). Posts no longer cost
 a common good, and `mancala_post_requires_meeple` stops applying.
 
 Proposed settings: `meeple_removal = classic | traders` (default classic),
 `traders_remove_mancala_end = 1`, `traders_remove_post = 2`,
-`traders_remove_upgrade = 2`, `traders_remove_route = 2`.
+`traders_remove_upgrade = 2`, and `traders_remove_route = 2,3,4,5` (one cost per route
+length from `min_hexes_for_trade_route` up; decided 26 December: a route costs one
+meeple fewer than its centers).
 
 Code: the engine needs one choice per meeple (up to 7 hexes), probably a new phase or
 a sub-step. This changes the action space and possibly the observation, so D networks
@@ -84,12 +88,19 @@ the counts and the "fewer than asked" case.
 Expected effect (D042 log): about 108 of 246 meeples removed per game instead of
 about 27; long games run short of meeples, which pushes them to an end.
 
-### 3. At most four routes, and extension (decided; engine done)
+### 3. At most four routes of up to six centers (decided; engine done)
 
-- `max_active_routes = 4` and `allow_route_extension = true` in the 0.9E01 ini.
-- Giving up a route ends it; its posts and centers stay. An extended route keeps its
-  shape marker. Each declaration (new, replacing or extending) costs its +2 meeples
-  under the traders rule.
+- `max_active_routes = 4`, `allow_route_extension = true` and
+  `max_centers_per_route = 6` in the 0.9E01 ini (decided 26 December, in place of
+  growth by extension only).
+- Giving up a route ends it; its posts and centers stay. Each declaration (new,
+  replacing or extending) costs its meeples under the traders rule, by its length.
+- Extending: a player may declare a route that contains every center of one of their
+  routes, and more; it replaces that route and keeps its shape marker. The route
+  chooser's Extend toggle shows this. No separate rule is needed.
+- Longest route: players are expected to bunch at the 6-center cap, which would make
+  the longest-route points (`score_longest_routes = 11,7,4`) a tie between most
+  players. Likely `0,0,0` (no code needed); see open question A.
 - Route markers, in order: square, star, hexagon, triangle (then circle, diamond),
   from `[Display] route_shapes`. Circle comes late so it isn't mistaken for a player
   token. A physical game has 4 markers per player in these shapes.
@@ -112,18 +123,31 @@ about 27; long games run short of meeples, which pushes them to an end.
 
 ## Open questions (discuss before coding)
 
-A. **Route length and growth by extension.** Allowing any number of centers in a
-   declared route makes the route list grow exponentially (about 524,000 sets for 20
-   centers), and only 300 routes can be offered, shortest first. The idea: new routes
-   are declared at 3 centers; beyond that, routes grow only by extension, one center
-   at a time. The engine then offers only new 3-center routes and the extension of
-   each existing route (at most 4), so the cap can go. Rob wants to explore this
-   further before deciding (two scoring rules, longest route and region control, are
-   affected by unlimited routes).
+A. **Longest-route points.** Decided 26 December: a cap of 6 centers and a cost by
+   length (section 3; growth by extension only was dropped as confusing for players).
+   Still open: keep or drop the longest-route points. D042 route lengths
+   (`tools/route_lengths.py`, 22,275 games replayed, 238,065 routes): 59% of routes
+   had 3 centers, 37% had 4 and 4% had 5. The 5-center cap was rarely what stopped a
+   route: a 5-center route was on offer for only 13% of declarations, and then 28%
+   took it. 5-center routes grew late in the game (0% before move 150, 14% after move
+   300). Each player's longest route at the end: 3 centers 27%, 4 55%, 5 11%. The
+   longest-route points were shared in 48% of games, mostly by players tied at 4.
+   So players did not bunch at the cap; they tied below it. Note the route list: at 15 centers the engine
+   checks 3,458 sets with a cap of 6 (1,456 with 5), and offers at most 300 routes,
+   shortest first; raise that limit for the E series if long routes get cut off.
 
-B. **Main board route drawing (point 6).** The route chooser shows each route as its
-   shape on its centers. The main board still draws routes as lines. Decide whether it
-   should show the shape markers too (both clients; the 3D view is web-only).
+B. **Main board route drawing (point 6).** Decided 26 December: keep the route lines
+   and add the shape markers on each route's centers, as in the route chooser, in both
+   clients (the 3D view is web-only).
+
+F. **Too few meeples for a route's cost.** Decide what happens when the current hex
+   and its neighbours hold fewer meeples than the route costs: remove all with no
+   penalty (as for posts and upgrades), refuse the route, or another rule. Also: does
+   an extension pay for its whole length or only for the centers it adds? In D042's
+   games the route's required hex and its 6 neighbours held a median of 13–16
+   meeples, and the proposed cost would have come up short in 0–8% of routes (8% for
+   5-center routes after a mancala move). The traders rule removes about four times
+   as many meeples, so shortfalls will be more common late in the game.
 
 C. **Point 4: three or four separate trade networks.** Not discussed. The 4-route cap
    covers part of it. Revisit after E01 if routes still dominate.
@@ -138,7 +162,7 @@ E. **Bots' input for the new rules.** Whether the networks need a route-shape or
 
 ## Order of work
 
-1. Settle open question A (and B if it's quick).
+1. Settle open questions A and F.
 2. Write the 0.9E01 rules document.
 3. Code the engine switches (Claude edits, Rob builds), with a check script per rule.
 4. Client support in web and pygame, each tested headlessly.

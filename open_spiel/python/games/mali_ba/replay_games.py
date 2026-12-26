@@ -150,11 +150,16 @@ def replay_log(path, game, num_hexes, max_games, keep_going=False, progress_ever
             if "SETUP layout=" in line:
                 m = RE_SETUP.search(line)
                 if m:
-                    tokens = {}
-                    for part in m[4].split():
-                        seat, _, coords = part.partition("=")
-                        tokens[int(seat[1:])] = [c for c in coords.split(";") if c]
-                    setups[(m[1], m[2])] = (m[3], tokens)
+                    try:
+                        tokens = {}
+                        for part in m[4].split():
+                            seat, _, coords = part.partition("=")
+                            tokens[int(seat[1:])] = [c for c in coords.split(";") if c]
+                        setups[(m[1], m[2])] = (m[3], tokens)
+                    except ValueError:
+                        # Garbled by another process's output on the same line; the
+                        # game is then counted below as having no setup.
+                        failures["garbled SETUP line"] += 1
                 continue
             if "FINISHED in" in line:
                 m = RE_FINISHED.search(line)
