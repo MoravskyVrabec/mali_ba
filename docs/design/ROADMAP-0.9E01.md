@@ -119,8 +119,8 @@ about 27; long games run short of meeples, which pushes them to an end.
 
 - Set `rules_version = 0.9E01` in both ini files (0.8D's is `0.8D`). The trainer
   writes it on every game's SETUP log line (`rules=0.9E01`).
-- Copy the 0.8D document to `Mali-ba rules (Mancala-style game)-0.9E01.md` and write
-  in points 1–4.
+- The rules document is `docs/rules/Mali-ba rules (Mancala-style game)-0.9E01.md`
+  (draft, 26 December).
 
 ## Open questions (discuss before coding)
 
@@ -176,7 +176,8 @@ E. **Bots' input for the new rules.** Whether the networks need a route-shape or
 
 ## Order of work
 
-1. Write the 0.9E01 rules document.
+1. Write the 0.9E01 rules document. Draft done 26 December:
+   `docs/rules/Mali-ba rules (Mancala-style game)-0.9E01.md`.
 2. Code the engine switches (Claude edits, Rob builds), with a check script per rule.
 3. Client support in web and pygame, each tested headlessly.
 4. Play test games with the 0.9E01 ini in both clients.
