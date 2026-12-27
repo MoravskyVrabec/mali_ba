@@ -110,6 +110,8 @@ svg text { pointer-events: none; }
 .city3d { font: 700 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1a16; white-space: nowrap;
           text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; opacity: .78; }
 .city3d.front { opacity: 1; font-size: 13.5px; }
+.mark3d { display: flex; flex-direction: column; flex-wrap: wrap; max-height: 40px; gap: 0; padding: 1px; background: rgba(255,255,255,.9); border: 1px solid #000; border-radius: 4px; }
+.mark3d svg { width: 12px; height: 12px; display: block; }
 #help3d { position: absolute; left: 10px; bottom: 10px; font-size: 12px; color: #f3e9d6; background: rgba(42, 32, 25, .72);
           border-radius: 7px; padding: 4px 9px; pointer-events: none; }
 #boardwrap:not(.view3d) #help3d { display: none; }
@@ -550,7 +552,7 @@ function send(m) {
 // Moves that a single click may play at once: frequent and unambiguous. Anything else
 // on a hex (an upgrade, a mancala start) opens a menu by the hex, even if it is the
 // only choice there, so a costly decision is never made by one stray click.
-const ONE_CLICK = new Set(["mancala_step", "place_token"]);
+const ONE_CLICK = new Set(["mancala_step", "place_token", "remove_meeple"]);
 // A move's label with its keyboard shortcut, if the server gave it one ("key").
 const keyed = m => m.label + (m.key ? ` (${m.key})` : "");
 function closeHexMenu() { $("hexmenu").classList.add("hidden"); if (G && G.hoverMove && G.menuOpen) { G.hoverMove = null; renderBoard(); } if (G) G.menuOpen = false; }
@@ -670,6 +672,8 @@ function boardModel() {
     playable: [...playable], selected,
     meeples: b.hexMeeples || {}, posts: b.tradePosts || {}, tokens: b.playerTokens || {},
     routes: G.showRoutes ? (b.tradeRoutes || []).map(r => ({owner: r.owner, hexes: r.hexes})) : [],
+    markers: G.showRoutes ? Object.entries(routeMarkers()).map(([k, list]) =>
+      ({hex: k, html: list.map(m => routeShapeSVG(m.i, PLAYER_RGB[m.owner] || "#999")).join("")})) : [],
     filter: [...G.filter],
     hoverRoute: G.hoverMove && G.hoverMove.hexes ? {owner: v.current_seat, hexes: G.hoverMove.hexes} : null,
     hoverHex: G.hoverMove && G.hoverMove.hex ? key(G.hoverMove.hex) : null,
@@ -771,6 +775,20 @@ function renderBoard(pop) {
   }
   // declared trade routes
   if (pop || G.showRoutes) for (const rt of b.tradeRoutes || []) drawRoute(gItems, rt.hexes.map(h => h.split(",").map(Number)), rt.owner, 0.55);
+  // route markers: at each center, a small stack on the left of the hex (tokens are upper
+  // left, posts right, meeples below) with every route through it: each player's own
+  // shapes, in their colour; columns of MARK.perCol, further columns inward. The route
+  // chooser draws its own for the player choosing.
+  if (!pop && G.showRoutes) for (const [k, list] of Object.entries(routeMarkers())) {
+    if (!G.validKeys.has(k)) continue;
+    const p = px(k.split(",").map(Number)), M = MARK, step = R * M.step, ms = R * M.size;
+    for (let c = 0; c * M.perCol < list.length; c++) {
+      const col = list.slice(c * M.perCol, (c + 1) * M.perCol), x = p[0] + R * (M.x + c * M.step), h = col.length * step;
+      const y0 = p[1] + R * M.y - h / 2;
+      el("rect", {x: x - ms * 1.25, y: y0, width: ms * 2.5, height: h, rx: R * 0.08, fill: "#fff", opacity: 0.9, stroke: "#000", "stroke-width": 0.35}, gItems);
+      col.forEach((m, j) => drawRouteShape(gItems, m.i, x, y0 + step * (j + 0.5), ms, PLAYER_RGB[m.owner] || "#999"));
+    }
+  }
   if (front) svg.insertBefore(gCity, gTop);
   if (pop) { pop.overlay(gTop); return; }
   // route choice: the centers chosen so far (the route chooser's), and the hovered option
@@ -858,7 +876,7 @@ function renderSide() {
     }
     return `<div class="seat${v.current_seat === i ? " turn" : ""}${G.drawer === i ? " open" : ""}" onclick="toggleDrawer(${i})" title="Show ${esc(seatName(i, s.name))}'s goods">
       <span class="dot" style="background:${PLAYER_RGB[i]}"></span>
-      <div><div>${esc(seatName(i, s.name))}${you}</div><div class="small muted">${line2}</div>${line3 ? `<div class="small muted">${line3}</div>` : ""}</div></div>`;
+      <div><div>${esc(seatName(i, s.name))}${you}${s.detail ? ` <span class="small muted">${esc(s.detail)}</span>` : ""}</div><div class="small muted">${line2}</div>${line3 ? `<div class="small muted">${line3}</div>` : ""}</div></div>`;
   }).join("");
   renderDrawer();
   syncGoods();
@@ -928,6 +946,8 @@ function renderSide() {
     const head = v.result.ended_early || v.result.ended_by != null
       ? `Game ended early by ${v.result.ended_by != null ? esc(seatName(v.result.ended_by, v.seats[v.result.ended_by].name)) : "a spectator"}; score so far:`
       : w === null ? "Game over: no winner (move cap)" : `${esc(seatName(w, v.seats[w].name))} wins — ${esc(v.result.reason)}`;
+    const t = v.result.triggered_by, trig = t != null && v.seats[t] && !v.result.ended_early
+      ? `<div>The end of the game was triggered by <strong>${esc(seatName(t, v.seats[t].name))}</strong>.</div>` : "";
     // The engine names players by its own colours ("Player 2 (Green)"); show them as this
     // page names them ("Gold D042 (300 sims)"), matching the board and the sidebar.
     const score = (v.result.score || "").split("\n").filter(l => l.trim() && !l.includes("===="))
@@ -935,7 +955,7 @@ function renderSide() {
       .join("\n");
     res.innerHTML = `<strong>${head}</strong> <span style="float:right; display:flex; gap:6px">
       <button onclick="newGame()" title="Back to the lobby to start a new game (W)">New game (W)</button>
-      <button onclick="G.showResult=false;render()">Hide</button></span><pre>${esc(score)}</pre>`;
+      <button onclick="G.showResult=false;render()">Hide</button></span>${trig}<pre>${esc(score)}</pre>`;
     res.classList.remove("hidden", "mini");
   } else if (v.result) {           // hidden: a small box that brings the summary back
     res.innerHTML = `<button onclick="G.showResult=true;render()">Open summary &gt;&gt;</button>`;
@@ -944,8 +964,17 @@ function renderSide() {
 }
 
 // A goods choice (seats that choose their own goods): what is being decided.
+const REMOVAL_FOR = {route: "your trade route", upgrade: "your upgrade", post: "your trading post", mancala: "your mancala"};
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 function choicePrompt(c, moves) {
   const at = `(${c.hex.join(",")})`;
+  if (c.kind === "meeple_removal")
+    return `<strong>Remove ${plural(c.left, "meeple")} for ${REMOVAL_FOR[c.reason] || "this move"}:</strong> click a highlighted hex, ${at} or a hex next to it, once per meeple.`
+      + (c.more ? ` <span class="small muted">(${c.more} more ${c.more_reason ? "for " + REMOVAL_FOR[c.more_reason] + " " : ""}after ${c.left === 1 ? "this" : "these"})</span>` : "")
+      + ` <span class="small muted">${c.pays ? "If they run out, each missing meeple costs goods." : "If they run out, the rest are waived."}</span>`;
+  if (c.kind === "shortfall_payment")
+    return `<strong>Too few meeples near ${at}: pay for ${plural(c.units, "missing meeple")}</strong>, each with ${c.common} common goods or ${c.rare} rare good${c.rare === 1 ? "" : "s"}`
+      + (c.paid ? ` <strong>(${c.paid} of ${c.common} paid toward the first)</strong>` : "") + `. <span class="small muted">Choose them in the goods window.</span>`;
   if (c.kind === "post_payment")
     return `<strong>Pay one common good for the trading post at ${at}.</strong> <span class="small muted">Choose it in the goods window.</span>`;
   if (c.kind === "upgrade_payment")
@@ -1021,14 +1050,38 @@ function renderDrawer() {
 // Set scoring as in play/goods.py (and the engine): points for a set of n kinds.
 const SET_POINTS = [0, 1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110];
 const setScore = n => n <= 0 ? 0 : n > 11 ? 110 + (n - 11) * 20 : SET_POINTS[n];
-function setsOf(counts) {           // {good: n} -> [[goods in set 1], [set 2], ...], largest first
-  let left = Object.entries(counts).filter(([, n]) => n > 0);
-  const out = [];
-  while (left.length) { out.push(left.map(([g]) => g)); left = left.filter(([, n]) => n > 1).map(([g, n]) => [g, n - 1]); }
+// The set rules (board config set_rules, from the ini): most kinds in a set (0 = no
+// limit), how many of the best sets score (0 = all), and whether rare goods count.
+const setRules = () => Object.assign({max_kinds: 0, sets_scored: 0, include_rare: true}, (G && G.cfg && G.cfg.set_rules) || {});
+function setSizes(counts) {         // the sizes of the sets that score, largest first (goods.py set_sizes)
+  const r = setRules(), cs = Object.values(counts).filter(n => n > 0), total = cs.reduce((a, b) => a + b, 0);
+  const n = r.sets_scored > 0 ? Math.min(r.sets_scored, total) : total, out = [];
+  let used = 0;
+  for (let t = 1; t <= n; t++) {
+    let size = cs.reduce((a, c) => a + Math.min(c, t), 0) - used;
+    if (r.max_kinds > 0) size = Math.min(size, r.max_kinds);
+    if (size <= 0) break;
+    out.push(size); used += size;
+  }
   return out;
 }
-const setPoints = counts => setsOf(counts).reduce((s, set) => s + setScore(set.length), 0);
-const PAY_KINDS = ["upgrade_payment", "post_payment"];
+// {good: n} -> {sets: [[goods in set 1], [set 2], ...], left: {good: n not scored}}: each set
+// takes the kinds with the most goods still unplaced (goods.py split_sets).
+function splitSets(counts) {
+  const left = Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)), sets = [];
+  for (const size of setSizes(counts)) {
+    const members = Object.keys(left).sort((a, b) => left[b] - left[a] || (a < b ? -1 : 1)).slice(0, size);
+    sets.push(members.sort());
+    for (const g of members) if (!--left[g]) delete left[g];
+  }
+  return {sets, left};
+}
+const setsOf = counts => splitSets(counts).sets;
+// Only the goods that make sets: rare goods drop out if the rules say so.
+const setCounts = (counts, goods) => setRules().include_rare ? counts
+  : Object.fromEntries(Object.entries(counts).filter(([g]) => !goods.some(x => x.name === g && x.kind === "rare")));
+const setPoints = counts => setSizes(counts).reduce((s, n) => s + setScore(n), 0);
+const PAY_KINDS = ["upgrade_payment", "post_payment", "shortfall_payment"];
 function paymentDue() {             // the payment this device's player must make now, or null
   const v = G && G.view, c = v && v.choice;
   return c && PAY_KINDS.includes(c.kind) && myMoves().length ? c : null;
@@ -1045,7 +1098,7 @@ function closeGoods() { if (G) G.gm = null; $("goodsmodal").classList.add("hidde
 function syncGoods() {
   const c = paymentDue();
   if (c) {
-    const sig = [G.view.current_seat, c.kind, c.hex.join(","), c.paid].join("|");
+    const sig = [G.view.current_seat, c.kind, c.hex.join(","), c.paid, c.units].join("|");
     if (!G.gm || G.gm.mode !== "pay" || G.gm.sig !== sig)
       G.gm = {mode: "pay", seat: G.view.current_seat, sets: G.gmSets || false, chosen: {}, err: "", sig};
   } else if (G.gm && G.gm.mode === "pay") G.gm = null;
@@ -1095,6 +1148,21 @@ function drawRouteShape(g, i, x, y, s, col) {
     el("circle", Object.assign({cx: x, cy: y, r: s * 0.95}, a, {fill: "#fff"}), g);
     el("text", {x, y: y + s * 0.45, "font-size": s * 1.25, "font-weight": 700, "text-anchor": "middle", fill: "#000"}, g).textContent = i + 1;
   }
+}
+// Main-board route markers, in hex radii from the hex centre: the first column's x and
+// middle y, a marker's half-size, the distance between markers, markers per column.
+const MARK = {x: -0.64, y: 0.12, size: 0.13, step: 0.29, perCol: 3};
+// Every player's active routes by center: {hex key: [{i: the route's place among its
+// owner's routes (its shape), owner}]}, by seat then route.
+function routeMarkers() {
+  const out = {}, seen = {};
+  for (const r of (G.view.board.tradeRoutes) || []) {
+    if (r.active === false) continue;
+    const i = seen[r.owner] = (seen[r.owner] ?? -1) + 1;
+    for (const k of r.hexes) (out[k] = out[k] || []).push({i, owner: r.owner});
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => a.owner - b.owner || a.i - b.i);
+  return out;
 }
 function routeShapeSVG(i, col) {
   const g = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1259,6 +1327,12 @@ function goodLabel(g, sub) {
 }
 // The rule for the payment in progress: which goods may be chosen, and is the choice right?
 function payRule(c) {
+  if (c.kind === "shortfall_payment") {
+    const owed = c.units * c.common - c.paid;
+    return {owed, rareOk: c.rare > 0, shortfall: true,
+      text: `${plural(c.units, "missing meeple")}: each costs ${c.common} common goods or ${c.rare} rare good${c.rare === 1 ? "" : "s"} of one kind`
+        + (c.paid ? ` (${c.paid} common already paid toward the first: finish it with common goods).` : ".")};
+  }
   const owed = c.cost - c.paid, rareOk = c.kind === "upgrade_payment" && !c.paid;
   return {owed, rareOk,
     text: c.kind === "post_payment" ? "Pay one common good for the trading post (this hex has no meeple)."
@@ -1269,6 +1343,14 @@ function checkPayment(c, chosen, goods) {
   let nc = 0, nr = 0;
   for (const [g, n] of Object.entries(chosen)) if (n > 0) (kindOf[g] === "rare" ? nr += n : nc += n);
   if (!nc && !nr) return "Choose the goods to pay with first.";
+  if (r.shortfall) {
+    for (const [g, n] of Object.entries(chosen)) if (n > 0 && kindOf[g] === "rare" && n % c.rare) return `Rare goods pay ${c.rare} of one kind per meeple.`;
+    const ru = c.rare > 0 ? Math.floor(nr / c.rare) : 0;
+    if (ru > c.units - (c.paid ? 1 : 0)) return `That is more than the ${plural(c.units, "meeple")} to pay for.`;
+    const need = c.common * (c.units - ru) - c.paid;
+    if (nc !== need) return `Choose ${plural(need, "common good")}${ru ? " with those rare goods" : ""}: you have chosen ${nc}.`;
+    return "";
+  }
   if (nr && !r.rareOk) return c.kind === "post_payment" ? "A trading post is paid with a common good, not a rare one." : "Common goods are already paid: finish with common goods.";
   if (nr && nc) return `Pay with one rare good or ${r.owed} common goods, not both.`;
   if (nr > 1) return "One rare good is enough.";
@@ -1282,13 +1364,14 @@ function renderGoods() {
   modal.classList.remove("hidden");
   const pay = gm.mode === "pay" ? v.choice : null, rule = pay && payRule(pay);
   const goods = p.goods;               // rare first, then common, each alphabetical
-  const counts = Object.fromEntries(goods.map(g => [g.name, g.count]));
+  const counts = setCounts(Object.fromEntries(goods.map(g => [g.name, g.count])), goods);
   const after = {...counts};
-  for (const [g, n] of Object.entries(gm.chosen)) after[g] = (after[g] || 0) - n;
+  for (const [g, n] of Object.entries(gm.chosen)) if (g in after) after[g] -= n;
+  const payWhat = pay && {post_payment: "trading post", upgrade_payment: "upgrade", shortfall_payment: "missing meeples"}[pay.kind];
   // header
   const who = esc(seatName(gm.seat, v.seats[gm.seat].name));
   let head = pay
-    ? `<div><strong>Pay for the ${pay.kind === "post_payment" ? "trading post" : "upgrade"} at (${pay.hex.join(",")})</strong></div>
+    ? `<div><strong>Pay for the ${payWhat} at (${pay.hex.join(",")})</strong></div>
        <div class="small">${esc(rule.text)}</div>`
     : `<div><strong>${who}'s goods</strong> <span class="small muted">&middot; ${p.total} goods, ${p.kinds} kinds &middot; sets ${p.set_points} pts</span></div>`;
   const tabs = pay ? "" : v.seats.map(s => `<button class="${s.seat === gm.seat ? "on" : ""}" data-seat="${s.seat}"><span class="dot" style="background:${PLAYER_RGB[s.seat]}"></span>${esc(seatName(s.seat, s.name))}</button>`).join("");
@@ -1297,7 +1380,8 @@ function renderGoods() {
     const before = setPoints(counts), now = setPoints(after), d = now - before;
     const nc = goods.filter(g => g.kind === "common").reduce((s, g) => s + (gm.chosen[g.name] || 0), 0);
     const nr = goods.filter(g => g.kind === "rare").reduce((s, g) => s + (gm.chosen[g.name] || 0), 0);
-    line = `<span class="small">Chosen: ${nr ? `${nr} rare` : `${nc} of ${rule.owed} common`} &middot; set points ${before} &rarr; <strong>${now}</strong>${d ? ` (&minus;${-d})` : ""}</span>`;
+    const chosenTxt = rule.shortfall ? `${nr} rare, ${nc} common` : nr ? `${nr} rare` : `${nc} of ${rule.owed} common`;
+    line = `<span class="small">Chosen: ${chosenTxt} &middot; set points ${before} &rarr; <strong>${now}</strong>${d ? ` (&minus;${-d})` : ""}</span>`;
   }
   $("gmhead").innerHTML = head + `<div class="tabs">${tabs}${pay ? line : ""}<span class="grow"></span>
     <button class="toggle ${gm.sets ? "on" : ""}" id="gmsets" title="Arrange the cards by the sets they make, as scoring counts them (S)">Show sets (S)</button></div>`;
@@ -1305,11 +1389,16 @@ function renderGoods() {
   let body = "";
   if (!goods.length) body = `<div class="muted">No goods yet.</div>`;
   else if (gm.sets) {
-    const show = pay ? after : counts, sets = setsOf(show), byName = Object.fromEntries(goods.map(g => [g.name, g]));
+    const show = pay ? after : counts, split = splitSets(show), sets = split.sets, byName = Object.fromEntries(goods.map(g => [g.name, g]));
+    const rr = setRules(), extra = Object.entries(split.left), noSet = goods.filter(g => !(g.name in counts));
     if (pay) body += `<div class="small muted" style="margin-bottom:6px">Your sets after paying the goods chosen.</div>`;
     body += sets.length ? sets.map((set, i) => `<div class="setrow"><div class="setlabel"><strong>Set ${i + 1}</strong>${set.length} kind${set.length > 1 ? "s" : ""} &middot; ${setScore(set.length)} pts</div>
         <div class="setcards">${set.map(g => `<div class="gslot">${stackHTML(byName[g], 1)}${goodLabel(byName[g])}</div>`).join("")}</div></div>`).join("")
-      + `<div class="small" style="margin-top:8px">Total: <strong>${setPoints(show)} pts</strong></div>`
+      + (extra.length ? `<div class="setrow"><div class="setlabel"><strong>Not scored</strong>${rr.sets_scored ? `only ${plural(rr.sets_scored, "set")} score` : "left over"}</div>
+        <div class="setcards">${extra.map(([g, n]) => `<div class="gslot">${stackHTML(byName[g], n)}${goodLabel(byName[g], n > 1 ? "&times;" + n : "")}</div>`).join("")}</div></div>` : "")
+      + (noSet.length ? `<div class="small muted" style="margin-top:6px">Rare goods don't make sets: ${noSet.map(g => esc(g.name)).join(", ")}.</div>` : "")
+      + `<div class="small" style="margin-top:8px">Total: <strong>${setPoints(show)} pts</strong>`
+      + (rr.max_kinds || rr.sets_scored ? ` <span class="muted">(${[rr.max_kinds ? `at most ${rr.max_kinds} kinds a set` : "", rr.sets_scored ? `best ${rr.sets_scored} sets score` : ""].filter(Boolean).join(", ")})</span>` : "") + `</div>`
       : `<div class="muted">Nothing left.</div>`;
   } else {
     for (const [kind, title] of [["rare", "Rare goods"], ["common", "Common goods"]]) {
@@ -1319,7 +1408,7 @@ function renderGoods() {
         const n = gm.chosen[g.name] || 0;
         let ctl = "";
         if (pay) {
-          const allowed = kind === "common" || rule.rareOk;
+          const allowed = kind === "common" || (rule.rareOk && !(rule.shortfall && pay.paid));
           ctl = `<div class="counter" title="${allowed ? "How many to pay" : "Not allowed for this payment"}">
             <button data-good="${esc(g.name)}" data-d="-1" ${n > 0 ? "" : "disabled"} aria-label="one fewer">&minus;</button>
             <span class="n">${n}</span>
@@ -1335,7 +1424,7 @@ function renderGoods() {
   // footer
   $("gmfoot").innerHTML = pay
     ? `<span class="err">${esc(gm.err || "")}</span>
-       <button id="gmcancel" title="${pay.can_cancel ? "Take back the " + (pay.kind === "post_payment" ? "post" : "upgrade") : "Restart your turn"} (Esc)">Cancel (Esc)</button>
+       <button id="gmcancel" title="${pay.can_cancel ? "Take back the " + (pay.kind === "post_payment" ? "post" : "upgrade") : "Restart your turn"} (Esc)">${pay.can_cancel ? "Cancel" : "Restart turn"} (Esc)</button>
        <button id="gmaccept" class="primary" title="Pay with the chosen goods (Enter)">Accept (Enter)</button>`
     : `<span class="note">Click a player's row in the sidebar, or press V, to see goods.</span>
        <button id="gmreturn" class="primary" title="Close (Esc)">Return (Esc)</button>`;

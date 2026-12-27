@@ -262,10 +262,28 @@ export function createBoard3D(container, opts) {
       g.traverse(o => { o.userData.own = true; }); gOverlay.add(g);
     };
     for (const rt of m.routes || []) route(rt, TH.route.lift, false);
+    buildMarkers(m.markers || []);
     if (m.hoverRoute) route(m.hoverRoute, TH.route.lift + 1, true);
     const ring = (k, r, t) => { const o = T.makeRing(R * r, t); o.userData.own = true; o.position.copy(wp(k, TH.tile.height + 1.2)); gOverlay.add(o); };
     for (const k of m.filter || []) ring(k, 0.82, 0.9);
     if (m.hoverHex) ring(m.hoverHex, 0.86, 1.2);
+  }
+  // Route markers (index.html builds each tab's SVG): HTML labels above the centers,
+  // rebuilt only when they change.
+  let markersSig = null;
+  const gMarkers = new THREE.Group(); scene.add(gMarkers);
+  function buildMarkers(list) {
+    const sig = JSON.stringify(list);
+    if (sig === markersSig) return;
+    markersSig = sig; clear(gMarkers);
+    for (const mk of list) {
+      const div = document.createElement("div");
+      div.className = "mark3d"; div.innerHTML = mk.html;
+      const o = new CSS2DObject(div), [x, z] = px(parse(mk.hex));
+      o.position.set(x - R * 0.64, TH.tile.height + 2, z + R * 0.1);   // left of the hex, as in 2D
+      gMarkers.add(o);
+    }
+    needs = true;
   }
   function paintTiles() {
     if (!model) return;

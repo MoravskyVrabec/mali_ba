@@ -33,6 +33,12 @@ collects as in training. A human's payment (an upgrade, or a post on a hex with 
 phase OPTIONAL_POST_PAYMENT) can be sent whole with pay({good: n}) and taken back with
 cancel_payment() (the clients' goods popup).
 
+With meeple_removal = traders (rules 0.9E01) a human also chooses which meeples to remove
+after a mancala, post, upgrade or route (phase MEEPLE_REMOVAL, choice "meeple_removal":
+one RemoveMeeple_ move per meeple, from the hex or its neighbours) and, when too few are
+left there for an upgrade or route, which goods pay for the missing ones (phase
+SHORTFALL_PAYMENT, choice "shortfall_payment", also sent whole with pay()).
+
 Not thread-safe by itself: a server holds one lock per session (bot_move can take
 seconds; run it off the event loop).
 """
@@ -44,7 +50,7 @@ from mali_ba.play.bots import make_bot
 from mali_ba.play.describe import common_goods_list, describe_action, parse_hex, rare_goods_list
 from mali_ba.play.goods import (DEFAULT_REGION_COLORS, GoodsSummarizer, annotate_choices,
                                  read_rules, region_colors_from_ini, regions_from_ini,
-                                 route_rules_from_ini)
+                                 route_rules_from_ini, set_rules_from_ini)
 
 
 class IllegalMove(ValueError):
@@ -56,6 +62,10 @@ PAYMENT_KINDS = ("upgrade_payment", "post_payment")
 PAYMENT_PHASES = ("UPGRADE_PAYMENT", "OPTIONAL_POST_PAYMENT")
 # Moves that can lead to a payment: cancel_payment() goes back to just before one.
 PAYMENT_STARTS = ("upgrade", "place_post")
+# What a meeple removal (meeple_removal = traders) is for: the turn's last move of these
+# kinds, read back from the history (removals and payments skipped).
+REMOVAL_REASONS = {"declare_route": "route", "upgrade": "upgrade", "place_post": "post",
+                   "start_mancala": "mancala", "mancala_step": "mancala", "pass": "mancala"}
 
 
 # Engine enums (mali_ba_common.h): seats are PlayerColor 0..; meeples in board JSON
@@ -99,6 +109,8 @@ def board_config(game, config_file=None):
         "regions": regions,
         # What the route chooser checks a route against, and its marker shapes.
         "route_rules": route_rules_from_ini(config_file or ""),
+        # How goods make sets: {"max_kinds", "sets_scored", "include_rare"} (goods.py)
+        "set_rules": set_rules_from_ini(config_file or ""),
         # "ini" until the engine is built with its region bindings (5d65fc7); same regions
         "regions_source": source if regions else None,
     }
@@ -135,6 +147,7 @@ class GameSession:
         cfg = board_config(self.game, config_file)
         self._city_names = {tuple(c["location"]): c["name"] for c in cfg["cities"]}
         self._goods = GoodsSummarizer(cfg["cities"], cfg["regions"], read_rules(config_file))
+        self._set_rules = cfg["set_rules"]
 
         self.seats = []
         self._bots = {}
@@ -146,7 +159,11 @@ class GameSession:
             else:
                 bot = make_bot(self.game, spec)
                 self._bots[i] = bot
-                self.seats.append({"seat": i, "type": bot.kind, "name": bot.name})
+                # A bot seat may be given a display name ("AI Bot", "Program Bot"); the
+                # bot's own name (its model and sims) is then the seat's "detail".
+                name = spec.get("name") or bot.name
+                self.seats.append({"seat": i, "type": bot.kind, "name": name,
+                                   "detail": bot.name if name != bot.name and bot.kind == "network" else None})
 
         self.state = self.game.new_initial_state()
         self._ms().seed_rng(self.seed & 0xFFFFFFFF)   # the heuristic's own randomness
@@ -222,7 +239,7 @@ class GameSession:
                  for a in self.state.legal_actions()]
         if any(m["kind"] == "declare_route" for m in moves):
             self._add_route_hexes(moves, sj)
-        return annotate_choices(moves, sj, self.current_seat())
+        return annotate_choices(moves, sj, self.current_seat(), self._set_rules)
 
     def choice_info(self, state_json=None):
         """The goods choice in progress, for the prompt and the board highlight:
@@ -244,6 +261,32 @@ class GameSession:
         if phase == "INCOME_CHOICE" and mid.get("incomeChoiceHex"):
             return {"kind": "income", "hex": list(parse_hex(mid["incomeChoiceHex"])),
                     "left": mid.get("incomeChoicesLeft", 1)}
+        if phase == "MEEPLE_REMOVAL" and mid.get("removalHex"):
+            # "left": meeples still to remove now; "more": due after these (a post after
+            # a mancala); "pays": too few here costs goods (else it is waived).
+            more = sum(seg[0] for seg in mid.get("removalQueue") or [])
+            reason = self._removal_reason()
+            # After a mancala that placed a post: the mancala's meeples first, then the
+            # post's (queued, "more").
+            return {"kind": "meeple_removal", "hex": list(parse_hex(mid["removalHex"])),
+                    "left": mid.get("removalLeft", 0), "more": more,
+                    "pays": bool(mid.get("removalPays")),
+                    "reason": "mancala" if reason == "post" and more else reason,
+                    "more_reason": "post" if reason == "post" and more else None}
+        if phase == "SHORTFALL_PAYMENT" and mid.get("removalHex"):
+            # "units": meeples still to pay for (one partly paid, if "paid" > 0): each
+            # costs "common" common goods or "rare" rare goods of one kind.
+            return {"kind": "shortfall_payment", "hex": list(parse_hex(mid["removalHex"])),
+                    "units": mid.get("shortfallUnits", 0), "paid": mid.get("shortfallCommonPaid", 0),
+                    "common": mid.get("shortfallCommon", 2), "rare": mid.get("shortfallRare", 1),
+                    "reason": self._removal_reason()}
+        return None
+
+    def _removal_reason(self):
+        """route, upgrade, post or mancala: what the meeple removal in progress pays for."""
+        for rec in reversed(self.history):
+            if rec["kind"] in REMOVAL_REASONS:
+                return REMOVAL_REASONS[rec["kind"]]
         return None
 
     def _add_route_hexes(self, moves, sj):
@@ -280,6 +323,7 @@ class GameSession:
 
     def result(self):
         """None while playing; then winner (None if the move cap ended it), reason,
+        triggered_by (the seat whose move met the end-game condition, else None),
         returns, the score breakdown and the number of moves."""
         if not self.is_over():
             return None
@@ -293,7 +337,9 @@ class GameSession:
         reason = ms.get_game_end_reason()
         rets = [float(r) for r in self.state.returns()]
         winner = None if "Max game length" in reason else rets.index(max(rets))
+        trig = ms.get_game_end_triggering_player() if hasattr(ms, "get_game_end_triggering_player") else -1
         return {"winner": winner, "reason": reason, "returns": rets,
+                "triggered_by": trig if 0 <= trig < len(self.seats) else None,
                 "score": ms.get_score_breakdown_string(), "moves": len(self.history)}
 
     def board_config(self):
@@ -375,7 +421,7 @@ class GameSession:
         Returns the history records (one per good)."""
         c = self.choice_info()
         if self.current_seat() is None or self.awaiting_complete is not None or not c \
-                or c["kind"] not in PAYMENT_KINDS:
+                or c["kind"] not in PAYMENT_KINDS + ("shortfall_payment",):
             raise IllegalMove("there is no payment to make now")
         if seat is not None and seat != self.current_seat():
             raise IllegalMove(f"it is seat {self.current_seat()}'s turn, not seat {seat}'s")
@@ -389,8 +435,10 @@ class GameSession:
         unknown = [g for g in common if g not in self.goods_list]
         if unknown:
             raise IllegalMove(f"unknown good {unknown[0]!r}")
-        owed = c["cost"] - c["paid"]
         n_common, n_rare = sum(common.values()), sum(rare.values())
+        if c["kind"] == "shortfall_payment":
+            return self._pay_shortfall(c, common, rare, seat)
+        owed = c["cost"] - c["paid"]
         if c["kind"] == "post_payment":
             if n_rare or n_common != 1:
                 raise IllegalMove("a trading post here costs exactly one common good")
@@ -405,15 +453,68 @@ class GameSession:
         steps = ([(f"PayRare_{self.rare_list.index(g)}", g) for g, n in rare.items() for _ in range(n)]
                  + [(f"PayGood_{self.goods_list.index(g)}", g) for g, n in sorted(common.items())
                     for _ in range(n)])
-        # Try it on a copy first: every good must be held and every step legal.
-        trial = self.state.clone()
+        return self._pay_steps(steps, seat)
+
+    def _pay_shortfall(self, c, common, rare, seat):
+        """pay() for missing meeples: every one still owed, each with c["common"] common
+        goods or c["rare"] rare goods of one kind (a rare good only for a meeple with no
+        common good paid toward it)."""
+        units, paid, cc, rr = c["units"], c["paid"], c["common"], c["rare"]
+        n_common = sum(common.values())
+        bad_rare = [g for g, n in rare.items() if rr <= 0 or n % rr]
+        if bad_rare:
+            raise IllegalMove(f"rare goods pay {rr} of one kind per meeple" if rr > 0
+                              else "rare goods can't pay for missing meeples")
+        rare_units = sum(rare.values()) // rr if rr > 0 else 0
+        if rare_units > units - (1 if paid else 0):
+            raise IllegalMove(f"that is more than the {units} meeple{'s' if units != 1 else ''} to pay for")
+        need = cc * (units - rare_units) - paid
+        if n_common != need:
+            raise IllegalMove(f"choose {need} common good{'s' if need != 1 else ''}"
+                              + (f" with those rare goods" if rare_units else "")
+                              + f" ({n_common} chosen): {units} meeple{'s' if units != 1 else ''}"
+                              f" at {cc} common or {rr} rare each")
+        commons = [(f"PayGood_{self.goods_list.index(g)}", g) for g, n in sorted(common.items())
+                   for _ in range(n)]
+        rares = [(f"PayRare_{self.rare_list.index(g)}", g) for g, n in rare.items() for _ in range(n // rr)]
+        # A meeple partly paid with common goods is finished first; rare goods go before
+        # any other common good is paid.
+        first = (cc - paid) if paid else 0
+        return self._pay_steps(commons[:first] + rares + commons[first:], seat)
+
+    def _pay_steps(self, steps, seat):
+        """Applies payment steps [(move name, good)], tried on a copy first: every good
+        must be held and every step legal. When only one payment is left the engine
+        makes it itself (a missing meeple's last good), so a step whose good the engine
+        has already taken is skipped; in the end exactly the chosen goods must be spent."""
         p = self.state.current_player()
+        want = {}
+        for _, good in steps:
+            want[good] = want.get(good, 0) + 1
+
+        def held(st):
+            j = json.loads(self._pyspiel.mali_ba.downcast_state(st).serialize())
+            out = {}
+            for side in ("commonGoods", "rareGoods"):
+                for g, c in ((j.get(side) or [{}] * (p + 1))[p]).items():
+                    out[g] = out.get(g, 0) + c
+            return out
+        trial, start, names, planned = self.state.clone(), held(self.state), [], {}
         for name, good in steps:
+            planned[good] = planned.get(good, 0) + 1
+            if trial.is_terminal() or trial.current_player() != p:
+                break
+            if start.get(good, 0) - held(trial).get(good, 0) >= planned[good]:
+                continue                  # the engine already paid this one
             by_name = {trial.action_to_string(p, a): a for a in trial.legal_actions()}
             if name not in by_name:
                 raise IllegalMove(f"you don't have enough {good} for this payment")
             trial.apply_action(by_name[name])
-        return [self.apply(name, seat=seat) for name, _ in steps]
+            names.append(name)
+        end = held(trial)
+        if any(start.get(g, 0) - end.get(g, 0) != n for g, n in want.items()):
+            raise IllegalMove("that payment doesn't match what is owed")
+        return [self.apply(name, seat=seat) for name in names]
 
     def cancel_payment(self, seat=None):
         """Takes back the upgrade or post being paid for (and any goods paid toward it):

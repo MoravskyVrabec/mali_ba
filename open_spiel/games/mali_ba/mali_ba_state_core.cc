@@ -2236,8 +2236,12 @@ namespace open_spiel
             std::vector<int> counts;
             for (const auto& [name, count] : by_type) counts.push_back(count);
             if (counts.empty()) return 0;
-            const int max_count = *std::max_element(counts.begin(), counts.end());
-            const int num_sets = rules.sets_scored > 0 ? std::min(rules.sets_scored, max_count) : max_count;
+            // With no cap on kinds there are at most max_count sets; with set_max_kinds
+            // the goods a capped set leaves out make further sets (ten single goods with
+            // a cap of 8: sets of 8 and 2), so the loop runs until nothing is left.
+            int total_goods = 0;
+            for (int c : counts) total_goods += c;
+            const int num_sets = rules.sets_scored > 0 ? std::min(rules.sets_scored, total_goods) : total_goods;
             auto points = [&rules](int size) {
                 if (size <= 0) return 0;
                 if (size >= 12) {

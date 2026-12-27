@@ -3,10 +3,11 @@ make and what the sets score, and which regions their rare goods come from.
 
 goods_summary() works from the board JSON alone (serialize()); it needs no engine
 calls, so it costs nothing per view. The set scoring mirrors the engine's
-(GetScoreBreakdownString, mali_ba_state_core.cc): common and rare goods count together;
-each pass takes one of every distinct good still held and scores the size of that set
-(1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110 points for 1-11 kinds, 20 more per kind after
-11), until no goods are left. play/tests check it against the engine.
+(GoodsSetPoints, mali_ba_state_core.cc): common and rare goods count together (unless
+sets_include_rare = false); each set takes one of as many distinct goods as it can (at
+most set_max_kinds, if set) and scores its size (1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110
+points for 1-11 kinds, 20 more per kind after 11); only the best sets_scored sets count
+(0 = all). play/test_goods checks it against the engine.
 
     {"seat": 0, "total": 9, "kinds": 6, "set_points": 44,
      "sets": [{"size": 6, "points": 30}, {"size": 2, "points": 3}, ...],
@@ -34,18 +35,79 @@ def set_score(size):
     return SET_POINTS[size]
 
 
-def sets_of(counts):
-    """{good: count} -> [set sizes], largest first (one set per pass)."""
-    left = {g: c for g, c in counts.items() if c > 0}
-    sizes = []
-    while left:
-        sizes.append(len(left))
-        left = {g: c - 1 for g, c in left.items() if c > 1}
+# The set rules ([Rules] in the ini; set_rules_from_ini). The defaults are the 0.8D rule:
+# no cap on kinds, every set scores, rare goods count.
+SET_RULES0 = {"max_kinds": 0, "sets_scored": 0, "include_rare": True}
+
+
+def set_sizes(counts, rules=None):
+    """{good: count} -> the sizes of the sets that score, largest first: the best split,
+    as the engine finds it. Set t takes G(t) - (goods already in sets) kinds, where G(t) =
+    sum of min(count, t), capped at max_kinds; with a cap the goods it leaves out make
+    further sets."""
+    r = rules or SET_RULES0
+    cs = [c for c in counts.values() if c > 0]
+    total = sum(cs)
+    n = min(r["sets_scored"], total) if r["sets_scored"] > 0 else total
+    sizes, used = [], 0
+    for t in range(1, n + 1):
+        size = sum(min(c, t) for c in cs) - used
+        if r["max_kinds"] > 0:
+            size = min(size, r["max_kinds"])
+        if size <= 0:
+            break
+        sizes.append(size)
+        used += size
     return sizes
 
 
-def set_points(counts):
-    return sum(set_score(s) for s in sets_of(counts))
+def split_sets(counts, rules=None):
+    """{good: count} -> ([[goods in set 1], [set 2], ...], {good: count left over, not
+    scored}). Each set takes the kinds with the most goods still unplaced (ties in
+    name order), which always fills the sizes set_sizes() gives."""
+    left = {g: c for g, c in counts.items() if c > 0}
+    sets = []
+    for size in set_sizes(counts, rules):
+        members = sorted(left, key=lambda g: (-left[g], g))[:size]
+        sets.append(sorted(members))
+        for g in members:
+            left[g] -= 1
+            if not left[g]:
+                del left[g]
+    return sets, left
+
+
+def sets_of(counts, rules=None):
+    """{good: count} -> [set sizes] of the sets that score, largest first."""
+    return set_sizes(counts, rules)
+
+
+def set_points(counts, rules=None):
+    return sum(set_score(s) for s in set_sizes(counts, rules))
+
+
+def set_rules_from_ini(config_file):
+    """The set rules from the ini's [Rules] (each default is the engine's)."""
+    cp = configparser.ConfigParser(inline_comment_prefixes=("#", ";"), strict=False,
+                                   interpolation=None)
+    try:
+        cp.read(config_file)
+    except (configparser.Error, OSError):
+        pass
+
+    def get(key, default):
+        try:
+            return cp.get("Rules", key).strip()
+        except (configparser.Error, KeyError):
+            return default
+
+    def num(key):
+        try:
+            return max(0, int(get(key, "0")))
+        except ValueError:
+            return 0
+    return {"max_kinds": num("set_max_kinds"), "sets_scored": num("sets_scored"),
+            "include_rare": get("sets_include_rare", "true").lower() != "false"}
 
 
 def read_rules(config_file):
@@ -66,7 +128,8 @@ def read_rules(config_file):
     return {"regions_needed": int(get("end_game_cond_rare_good_num_regions", "5")) if each_region else None,
             # The engine reads end_game_req_num_routes (default 2); ini files before
             # 2026-12-25 misspelled it end_game_req_numroutes, which the engine ignored.
-            "routes_needed": int(get("end_game_req_num_routes", "2"))}
+            "routes_needed": int(get("end_game_req_num_routes", "2")),
+            "sets": set_rules_from_ini(config_file)}
 
 
 # Default region colours, by region (1st, 2nd, ...): colour-blind-safe (Okabe-Ito), with
@@ -181,11 +244,9 @@ class GoodsSummarizer:
                 for i in range(max(len(common), len(rare)))]
 
     def _one(self, seat, common, rare, routes):
-        counts = {}
-        for g, c in list(common.items()) + list(rare.items()):
-            if c > 0:
-                counts[g] = counts.get(g, 0) + c
-        points = set_points(counts)
+        sr = self.rules.get("sets") or SET_RULES0
+        counts = set_counts(common, rare, sr)
+        points = set_points(counts, sr)
         goods = []
         for kind, held in (("rare", rare), ("common", common)):
             for g, c in sorted(held.items()):
@@ -193,21 +254,23 @@ class GoodsSummarizer:
                     continue
                 _, city, culture, region = self.source.get(g, (kind, None, None, None))
                 less = dict(counts)
-                less[g] -= 1
+                if g in less:
+                    less[g] -= 1
                 goods.append({"name": g, "kind": kind, "count": c, "city": city,
                               "culture": culture, "region": region if kind == "rare" else None,
-                              "spend_cost": points - set_points(less)})
+                              "spend_cost": points - set_points(less, sr)})
         rare_by_region = {}
         for g in goods:
             if g["kind"] == "rare" and g["region"] is not None:
                 rare_by_region.setdefault(g["region"], []).append(g["name"])
         active = sum(1 for r in routes if r.get("owner") == seat and r.get("active", True))
+        held = set_counts(common, rare, SET_RULES0)
         return {
             "seat": seat,
-            "total": sum(counts.values()),
-            "kinds": len(counts),
+            "total": sum(held.values()),
+            "kinds": len(held),
             "set_points": points,
-            "sets": [{"size": s, "points": set_score(s)} for s in sets_of(counts)],
+            "sets": [{"size": s, "points": set_score(s)} for s in set_sizes(counts, sr)],
             "goods": goods,
             "regions": {"have": len(rare_by_region), "needed": self.rules.get("regions_needed"),
                         "list": [{"id": r["id"], "name": r["name"], "have": r["id"] in rare_by_region,
@@ -216,36 +279,48 @@ class GoodsSummarizer:
         }
 
 
-def annotate_choices(moves, state_json, seat):
+def set_counts(common, rare, rules=None):
+    """{good: count} of the goods that make sets: common goods, and rare goods unless the
+    rules leave them out."""
+    counts = {}
+    sides = [common] + ([rare] if (rules or SET_RULES0)["include_rare"] else [])
+    for held in sides:
+        for g, c in held.items():
+            if c > 0:
+                counts[g] = counts.get(g, 0) + c
+    return counts
+
+
+def annotate_choices(moves, state_json, seat, set_rules=None):
     """Adds set-point effects to a seat's goods choices, in place: "spend_cost" on
     payments (pay_good, pay_rare) and "set_gain" on income choices, each also appended to
     the label. Income choices count the goods already chosen this income (held back by
     the engine until the last choice, midTurnState.incomePending*)."""
     if seat is None or not any(m["kind"] in ("pay_good", "pay_rare", "income_choice") for m in moves):
         return moves
-    counts = {}
-    for side in ("commonGoods", "rareGoods"):
-        held = (state_json.get(side) or [])
-        for g, c in (held[seat] if seat < len(held) else {}).items():
-            if c > 0:
-                counts[g] = counts.get(g, 0) + c
+    sr = set_rules or SET_RULES0
+    side = lambda k: (state_json.get(k) or [])[seat] if seat < len(state_json.get(k) or []) else {}
+    counts = set_counts(side("commonGoods"), side("rareGoods"), sr)
     mid = state_json.get("midTurnState") or {}
     pending = dict(counts)
-    for side in ("incomePendingCommon", "incomePendingRare"):
-        for g, c in (mid.get(side) or {}).items():
+    for k in ("incomePendingCommon",) + (("incomePendingRare",) if sr["include_rare"] else ()):
+        for g, c in (mid.get(k) or {}).items():
             pending[g] = pending.get(g, 0) + c
-    now, base = set_points(counts), set_points(pending)
+    now, base = set_points(counts, sr), set_points(pending, sr)
     for m in moves:
-        if m["kind"] in ("pay_good", "pay_rare") and counts.get(m.get("good"), 0) > 0:
+        if m["kind"] in ("pay_good", "pay_rare"):
             less = dict(counts)
-            less[m["good"]] -= 1
-            m["spend_cost"] = now - set_points(less)
+            if less.get(m.get("good"), 0) > 0:
+                less[m["good"]] -= 1
+            m["spend_cost"] = now - set_points(less, sr)
             m["label"] += f"  (−{m['spend_cost']} set pts)" if m["spend_cost"] else "  (no set points lost)"
         elif m["kind"] == "income_choice" and m.get("gain"):
             more = dict(pending)
-            for side in ("rare", "common"):
-                for g, c in m["gain"][side].items():
+            for k in ("rare", "common"):
+                if k == "rare" and not sr["include_rare"]:
+                    continue
+                for g, c in m["gain"][k].items():
                     more[g] = more.get(g, 0) + c
-            m["set_gain"] = set_points(more) - base
+            m["set_gain"] = set_points(more, sr) - base
             m["label"] += f"  (+{m['set_gain']} set pts)"
     return moves

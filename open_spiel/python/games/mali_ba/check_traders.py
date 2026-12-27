@@ -11,6 +11,9 @@
      real choice, and the turn totals hold as in B.
   D. Staged upgrades with too few meeples around: the goods paid for the missing
      meeples (2 common goods or 1 rare good each, or all goods when too few).
+  E. Staged goods: the engine's set points for holdings where the cap on kinds leaves
+     goods for further sets (ten single goods, cap 8: sets of 8 and 2 = 63), and the
+     rules document's example (90).
 
 Run from the open_spiel directory (after building):
   PYTHONPATH=build/python:open_spiel/python/games:. \\
@@ -71,11 +74,12 @@ def routes(j, owner):
 
 
 def set_points(counts, max_kinds=0, sets_scored=0):
-    """The best split: set t takes as many types as are left (G(t) = sum min(c, t))."""
+    """The best split: set t takes as many types as are left (G(t) = sum min(c, t)),
+    at most max_kinds; with a cap the goods left out make further sets."""
     counts = [c for c in counts if c > 0]
     if not counts:
         return 0
-    n = min(sets_scored, max(counts)) if sets_scored else max(counts)
+    n = min(sets_scored, sum(counts)) if sets_scored else sum(counts)
     total = used = 0
     for t in range(1, n + 1):
         size = sum(min(c, t) for c in counts) - used
@@ -266,6 +270,42 @@ def staged(game, seed):
     return done
 
 
+def staged_sets():
+    """Set points for staged holdings; returns the number of cases checked."""
+    cities = pyspiel.mali_ba.downcast_game(load({})).get_cities()
+    commons = sorted({c.common_good for c in cities})
+    rares = sorted({c.rare_good for c in cities})
+    singles = lambda n: [1] * n
+    cases = [
+        # (rule values, common counts, rare counts, set points; each checked here too)
+        (TRADERS, singles(10), [], 63),                    # sets of 8 and 2
+        (TRADERS, [3, 3, 2, 1, 1, 1, 1], [2, 1, 1], 90),   # the rules document's example
+        ({}, singles(10), [], 90),                         # 0.8D: one set of 10
+        (dict(TRADERS, sets_include_rare="false"), singles(9), singles(3), 61),
+        (TRADERS, singles(15), singles(2), 120),           # 8 + 8; the 17th not scored
+        (dict(TRADERS, sets_scored=0), singles(15), singles(2), 121),   # 8 + 8 + 1
+    ]
+    for i, (values, cc, rc, want) in enumerate(cases):
+        game = load(values)
+        state = game.new_initial_state()
+        while state.is_chance_node():
+            acts, probs = zip(*state.chance_outcomes())
+            state.apply_action(acts[0])
+        j = snap(state)
+        j["commonGoods"][0] = {commons[k]: n for k, n in enumerate(cc)}
+        j["rareGoods"][0] = {rares[k]: n for k, n in enumerate(rc)}
+        s2 = game.deserialize_state(json.dumps(j))
+        got = [int(v) for v in re.findall(r"Unique goods sets:\s+(-?\d+) pts",
+                                          pyspiel.mali_ba.downcast_state(s2).get_score_breakdown_string())]
+        mk, ss = int(values.get("set_max_kinds", 0)), int(values.get("sets_scored", 0))
+        mine = set_points(cc + ([] if values.get("sets_include_rare") == "false" else rc), mk, ss)
+        if mine != want:
+            fail(f"staged sets case {i}: this script's set points {mine}, expected {want}")
+        if not got or got[0] != want:
+            fail(f"staged sets case {i}: engine set points {got[:1]}, expected {want}")
+    return len(cases)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--games", type=int, default=20)
@@ -300,6 +340,9 @@ def main():
     print(f"  {n} of 5 cases run")
     if n < 5:
         fail(f"D: only {n} of 5 staged cases could be set up")
+
+    print("E. staged goods: set points with a cap on kinds")
+    print(f"  {staged_sets()} cases")
 
     print("OK" if not FAILS else f"FAILED ({len(FAILS)} problems)")
 

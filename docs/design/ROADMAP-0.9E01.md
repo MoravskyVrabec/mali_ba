@@ -186,7 +186,19 @@ E. **Bots' input for the new rules.** Whether the networks need a route-shape or
    ShortfallPayment); bots use a fixed rule, so training never enters those phases.
 3. Client support in web and pygame, each tested headlessly: the meeple and goods
    choices, the route markers on the main board, and the new set rules in
-   `play/goods.py` and the goods popups.
+   `play/goods.py` and the goods popups. Done 26 December:
+   - Meeple removal: the hexes to pick from are highlighted, one click per meeple,
+     and the prompt says how many are left and what they are for.
+   - Shortfall: the goods popup opens to pay for the missing meeples (session
+     `pay()`), and checks the mix before sending it.
+   - Route markers: every player's shapes on a tab above each center (2D and 3D in
+     the web client, and in pygame).
+   - Sets: `play/goods.py` and both clients' previews follow `set_max_kinds`,
+     `sets_scored` and `sets_include_rare`. Show sets lists the goods that don't score.
+   - Engine fix found on the way: with `set_max_kinds` the engine stopped after
+     max(count) sets, so the goods a full set left out never made a second set (ten
+     single goods with a cap of 8 scored 60, not 63). `check_traders` part E checks it;
+     it passes on the rebuilt engine.
 4. Play test games with the 0.9E01 ini in both clients.
 5. Commit, tag `rules-0.9E01`, start E-series training: from scratch or from
    heuristic pretraining (to decide then), since D checkpoints won't play the E rules.

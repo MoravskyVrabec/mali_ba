@@ -1,7 +1,12 @@
 """Checks goods.py against the engine: set points must equal the engine's "Unique goods
-sets" score for every player, over random games.
+sets" score for every player, over random games, and split_sets() must make sets of
+distinct goods with the sizes that score.
 
     PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.play.test_goods [games]
+        [--rule KEY=VALUE ...]
+
+--rule changes an ini value for the run, e.g. --rule set_max_kinds=8 --rule sets_scored=2
+(the 0.9E01 set rules).
 """
 import json
 import os
@@ -11,7 +16,7 @@ import sys
 
 import pyspiel
 
-from mali_ba.play.goods import GoodsSummarizer, read_rules, set_points
+from mali_ba.play.goods import GoodsSummarizer, read_rules, set_counts, set_points, set_sizes, split_sets
 from mali_ba.play.session import board_config
 
 INI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mali_ba.ini")
@@ -19,11 +24,22 @@ RE_SETS = re.compile(r"Unique goods sets:\s+(-?[\d.]+) pts")
 
 
 def main():
-    games = int(sys.argv[1]) if len(sys.argv) > 1 else 20
+    args = sys.argv[1:]
+    overrides = dict(a.split("=", 1) for a in args[args.index("--rule") + 1::2]) if "--rule" in args else {}
+    nums = [a for a in args if a.isdigit()]
+    games = int(nums[0]) if nums else 20
+    ini = INI
+    if overrides:
+        import tempfile
+        from mali_ba.play.server import play_config
+        ini = play_config(INI, overrides, tempfile.mkdtemp(), "test_goods.ini")
+        print("with " + ", ".join(f"{k} = {v}" for k, v in overrides.items()))
     pyspiel.mali_ba.set_log_level(pyspiel.mali_ba.LogLevel.WARN)
-    game = pyspiel.load_game("mali_ba", {"config_file": INI})
-    cfg = board_config(game, INI)
-    summ = GoodsSummarizer(cfg["cities"], cfg["regions"], read_rules(INI))
+    game = pyspiel.load_game("mali_ba", {"config_file": ini})
+    cfg = board_config(game, ini)
+    rules = read_rules(ini)
+    sr = rules["sets"]
+    summ = GoodsSummarizer(cfg["cities"], cfg["regions"], rules)
     rng = random.Random(1)
     checked = 0
     for g in range(games):
@@ -40,13 +56,20 @@ def main():
             mine = [p["set_points"] for p in summ.summary(sj)]
             assert engine == mine, f"game {g} move {moves}: engine {engine}, goods.py {mine}"
             for p in summ.summary(sj):
-                counts = {}
-                for d in p["goods"]:
-                    counts[d["name"]] = counts.get(d["name"], 0) + d["count"]
+                counts = set_counts(sj["commonGoods"][p["seat"]], sj["rareGoods"][p["seat"]], sr)
                 for d in p["goods"]:
                     less = dict(counts)
-                    less[d["name"]] -= 1
-                    assert d["spend_cost"] == p["set_points"] - set_points(less)
+                    if d["name"] in less:
+                        less[d["name"]] -= 1
+                    assert d["spend_cost"] == p["set_points"] - set_points(less, sr)
+                sets, left = split_sets(counts, sr)
+                assert [len(x) for x in sets] == set_sizes(counts, sr)
+                assert all(len(set(x)) == len(x) for x in sets)
+                placed = dict(left)
+                for x in sets:
+                    for good in x:
+                        placed[good] = placed.get(good, 0) + 1
+                assert placed == {g: c for g, c in counts.items() if c > 0}
             checked += 1
     print(f"ok: {checked} positions in {games} random games; set points match the engine")
 

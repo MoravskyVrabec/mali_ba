@@ -20,6 +20,10 @@ The project's to-do list is [`../TODO.md`](../TODO.md) at the repo root.
   game UI without the C++ backend).
 
 ## design/ (proposals for review)
+- [ALL-VERSIONS-CHANGES.md](design/ALL-VERSIONS-CHANGES.md): changes that apply to
+  every rules version from now on (display and game server), as opposed to one
+  version's rules.
+- [ROADMAP-0.9E01.md](design/ROADMAP-0.9E01.md): the planned changes for rules 0.9E01.
 - [ENGINE_UI_SEPARATION.md](design/ENGINE_UI_SEPARATION.md): separating the game
   engine from the presentation layer, for a local GUI and a web front end against
   trained bots (2026-10-08).

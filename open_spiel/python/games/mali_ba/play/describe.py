@@ -2,15 +2,16 @@
 
 The engine splits a turn into single decisions and names each one (PlaceToken_(x,y,z),
 StartMancala_(x,y,z), MancalaDir_k, PlacePost, PayGood_k, UpgradePost_(x,y,z),
-DeclareRoute_k, TakeIncome, Pass, and for seats that choose their own goods PayRare_k and
-IncomeChoice_<center|post>_(x,y,z)_<goods>). describe_action() turns one into a dict a
+DeclareRoute_k, TakeIncome, Pass, and for seats that choose their own goods PayRare_k,
+IncomeChoice_<center|post>_(x,y,z)_<goods> and, with meeple_removal = traders,
+RemoveMeeple_(x,y,z)). describe_action() turns one into a dict a
 front end can draw without knowing any rules:
 
     {"action": 812, "name": "MancalaDir_2", "kind": "mancala_step",
      "hex": [0, 1, -1], "label": "Continue the mancala to (0,1,-1)"}
 
 Kinds: place_token, start_mancala, mancala_step, place_post, pay_good, pay_rare, upgrade,
-declare_route, take_income, income_choice, pass. "hex" is set for actions tied to one
+declare_route, take_income, income_choice, remove_meeple, pass. "hex" is set for actions tied to one
 hex (a front end highlights it); "good" for payments; "route_index" for route
 declarations (GameSession adds each route's "hexes" and "cities" by applying it to a copy
 of the state); an income choice has "source" (center or post), "source_hex" (not "hex":
@@ -89,6 +90,9 @@ def describe_action(state, action, state_json, goods_list, rare_list=()):
     if name.startswith("PlaceToken_"):
         h = parse_hex(name)
         d.update(kind="place_token", hex=list(h), label=f"Place a token on {_hex_str(h)}")
+    elif name.startswith("RemoveMeeple_"):
+        h = parse_hex(name)
+        d.update(kind="remove_meeple", hex=list(h), label=f"Remove a meeple from {_hex_str(h)}")
     elif name.startswith("StartMancala_"):
         h = parse_hex(name)
         d.update(kind="start_mancala", hex=list(h), label=f"Start a mancala from {_hex_str(h)}", key="S")

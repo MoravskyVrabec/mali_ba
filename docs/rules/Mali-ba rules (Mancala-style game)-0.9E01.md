@@ -1,6 +1,6 @@
 # **Mali-ba: Rules Summary 0.9E01**
 
-*Version 0.9E01 (26 December 2026): the rules for the E series of trainings. Draft: the game engine plays all of these rules with the settings at the end; the game server's clients can't yet show the meeple and goods choices. The previous version is 0.8D (git tag `rules-0.8D`).*
+*Version 0.9E01 (26 December 2026): the rules for the E series of trainings. Draft: the game engine plays all of these rules with the settings at the end, and the game server's clients show the meeple and goods choices. The previous version is 0.8D (git tag `rules-0.8D`).*
 
 **What changed from 0.8D:**
 

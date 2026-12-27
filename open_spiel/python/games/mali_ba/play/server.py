@@ -324,14 +324,17 @@ async def create_game(req: CreateGame):
         if sp.type == "human":
             seats.append({"type": "human", "name": sp.name})
         elif sp.type == "heuristic":
-            seats.append({"type": "heuristic"})
+            seats.append({"type": "heuristic", "name": "Program Bot"})
         elif sp.type == "network":
             model = sp.model or bot["model"]
             path, rel = _model_spec(model)
             sims = sp.sims if sp.sims is not None else (DEFAULT_SIMS if sp.model else bot["sims"])
             if not 1 <= sims <= SETTINGS["max_sims"]:
                 raise HTTPException(400, f"sims must be 1..{SETTINGS['max_sims']}")
-            seats.append({"type": "network", "weights": path, "sims": sims, "mover_relative": rel})
+            seats.append({"type": "network", "weights": path, "sims": sims, "mover_relative": rel,
+                          # the ini's AI Bot is shown as such (its model as the detail);
+                          # a named model (development) keeps the model's name
+                          "name": None if sp.model else "AI Bot"})
         else:
             raise HTTPException(400, f"unknown seat type {sp.type!r}")
     loop = asyncio.get_running_loop()

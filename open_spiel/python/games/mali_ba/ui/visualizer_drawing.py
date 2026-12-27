@@ -287,9 +287,11 @@ def route_lanes(pts, d):
 
 
 def draw_trade_route(screen: pygame.Surface, route: TradeRoute, 
-                    hex_to_pixel_func: HexToPixelFunc, zoom: float, lane_offset: float = 0.0):
+                    hex_to_pixel_func: HexToPixelFunc, zoom: float, lane_offset: float = 0.0,
+                    show_label: bool = True):
     """Draws a trade route connecting hexes, shifted sideways by lane_offset pixels
-    (route_lanes; 0 = through the hex centres)."""
+    (route_lanes; 0 = through the hex centres). show_label: the "Route #N" label when
+    zoomed in (the play client turns it off: its shape markers name the routes)."""
     if len(route.hexes) < 2:
         return
     line_pts, dot_pts = route_lanes([hex_to_pixel_func(h) for h in route.hexes], lane_offset)
@@ -367,7 +369,7 @@ def draw_trade_route(screen: pygame.Surface, route: TradeRoute,
             pygame.draw.circle(screen, route_color, (round(x), round(y)), dot_radius)
             
     # Draw route ID or goods info if zoomed in enough
-    if zoom > 1.0 and route.active:
+    if show_label and zoom > 1.0 and route.active:
         # Find a position to display route info
         if len(route.hexes) > 0:
             # Place info near first hex in route

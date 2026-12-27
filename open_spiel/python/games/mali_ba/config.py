@@ -107,6 +107,12 @@ class Phase(Enum):
     OPTIONAL_ROUTE = 7
     END_ROUND = 8
     GAME_OVER = 9
+    # Seats that choose their own goods (the game server's humans), and meeple_removal =
+    # traders (rules 0.9E01): as Phase in mali_ba_common.h.
+    UPGRADE_PAYMENT = 10
+    INCOME_CHOICE = 11
+    MEEPLE_REMOVAL = 12
+    SHORTFALL_PAYMENT = 13
 
     @classmethod
     def from_int(cls, value):
