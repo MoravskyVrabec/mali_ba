@@ -221,27 +221,26 @@ G7. **Where the scores came from:** sets 46%, posts and centers 20%, region cont
 
 ### The same bots under the 0.8D rules (26 December)
 
-The same 40 seeds, D042 at 300 simulations, with the ini's 0.8D values (38 games
-finished when this was written). The starting goods by seat (0/1/2) are the same in
+The same 40 seeds, D042 at 300 simulations, with the ini's 0.8D values. The starting goods by seat (0/1/2) are the same in
 both, so the differences come from the other 0.9E01 changes.
 
 | | 0.8D | 0.9E01 |
 |---|---|---|
-| Wins by seat 1 / 2 / 3 | 26% / 39% / 34% | 10% / 32% / 58% |
-| Ended by rare goods / Timbuktu–coast | 19 / 19 | 21 / 19 |
-| The player who ended the game won | 87% | 78% |
+| Wins by seat 1 / 2 / 3 | 25% / 40% / 35% | 10% / 32% / 58% |
+| Ended by rare goods / Timbuktu–coast | 20 / 20 | 21 / 19 |
+| The player who ended the game won | 88% | 78% |
 | Decisions per game (median) | 170 | 174 |
-| Winning margin (median) | 39 points | 16 points |
-| Games won by less than 10 points | 5 of 38 | 13 of 40 |
+| Winning margin (median) | 38 points | 16 points |
+| Games won by less than 10 points | 6 of 40 | 13 of 40 |
 | Share of the score from sets | 68% | 46% |
-| Set points per player (median; spread in a game) | 234 (spread 63) | 120, the cap (spread 14) |
-| Sets were the winner's biggest lead | 22 of 38 | 6 of 40 |
-| Meeples gone at the end | 10% | 46% |
+| Set points per player (median; spread in a game) | 219 (spread 62) | 120, the cap (spread 14) |
+| Sets were the winner's biggest lead | 22 of 40 | 6 of 40 |
+| Meeples gone at the end | 12% | 46% |
 | Active routes per player at the end (mean; most) | 3.6; 12 | 2.7; 4 |
-| Route lengths 3 / 4 / 5+ centers | 56% / 40% / 4% | 68% / 30% / 2% |
+| Route lengths 3 / 4 / 5+ centers | 57% / 39% / 4% | 68% / 30% / 2% |
 | Centers in cities | 93% | 94% |
 | Centers on 2 or more of the owner's routes | 76% | 62% |
-| Rare goods held at the end per player | 21.7 | 10.2 |
+| Rare goods held at the end per player | 21.1 | 10.2 |
 
 H1. **The seat-3 lead is new in 0.9E01.** Under 0.8D the seats are close to even.
     The likeliest cause is `end_game_finish_round = true`: when the end is triggered,
@@ -250,23 +249,23 @@ H1. **The seat-3 lead is new in 0.9E01.** Under 0.8D the seats are close to even
     with E bots; if it stays, try the 0.8D end, or a different finish.
 
 H2. **Sets swung from too much to too little.** Under 0.8D sets are two thirds of
-    the score and decide most games (22 of 38, with set points up to 1,256). Under
+    the score and decide most games (22 of 40, with set points up to 1,256). Under
     0.9E01 the cap of 120 flattens them. Something in between may be right: a cap
     above 8 kinds, or a third set.
 
-H3. **0.9E01 games are closer** (median margin 16 against 39 points) but no longer
+H3. **0.9E01 games are closer** (median margin 16 against 38 points) but no longer
     than 0.8D games (about 170 decisions in both).
 
 H4. **Centers in cities is not a 0.9E01 effect.** It is 93–94% under both rules, so
     it comes from the board (cities pay more) and not the new rules. Reusing centers
     across routes is less common under 0.9E01 because of the 4-route cap.
 
-H5. **The 4-route cap bites.** Under 0.8D, 30 of 114 players ended with more than 4
+H5. **The 4-route cap bites.** Under 0.8D, 30 of 120 players ended with more than 4
     routes (one with 12). Under 0.9E01 routes are also shorter, despite the cap of 6
     centers, since a longer route costs more meeples.
 
-H6. **The traders rule drains the board about 4.5 times as fast** (46% against 10%),
-    and players end with half the rare goods (10.2 against 21.7), partly from paying
+H6. **The traders rule drains the board about 4 times as fast** (46% against 12%),
+    and players end with half the rare goods (10.2 against 21.1), partly from paying
     shortfalls.
 
 ## Order of work
