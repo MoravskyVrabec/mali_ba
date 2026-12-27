@@ -1,0 +1,34 @@
+=== 40 games, D042 @ 300 sims in all three seats, rules 0.9E01 ===
+
+OUTCOMES
+  wins by seat: seat 1: 4 (10%), seat 2: 13 (32%), seat 3: 23 (58%) ; no winner: 0
+  end reasons: Rare good from 5 regions end-game condition: 21; Trade route Timbuktu - coast end-game condition: 19
+  the player who triggered the end won 31 of 40 (78%) ; triggered by seat: 1: 9, 2: 14, 3: 17
+  decisions per game: median 174 (min 138, max 262); capped: 0
+  winning margin: median 16 pts (5% of the winner's score); games won by <10 pts: 13
+  seconds per game: median 146
+
+SCORE BREAKDOWN (points per player, mean; winners vs the others)
+  posts + centers   all   48.7   winners   50.9   others   47.5   share of total   20%
+  goods sets        all  109.9   winners  113.7   others  108.0   share of total   46%
+  longest route     all    9.0   winners   11.0   others    7.9   share of total    4%
+  regions crossed   all   33.2   winners   40.1   others   29.8   share of total   14%
+  region control    all   38.5   winners   44.9   others   35.3   share of total   16%
+  TOTAL             all  239.3   winners  260.6   others  228.6   share of total  100%
+  category where the winner's lead over the runner-up was largest: region control: 13, regions crossed: 11, posts + centers: 10, goods sets: 6
+  posts/centers at the end: posts 1.8, centers 5.2 per player
+
+ROUTES
+  declared per game: mean 9.7 (3.2 per player); active at the end 2.7 per player; replaced or extended: 62 of 389
+  centers per declared route: 3: 264 (68%), 4: 117 (30%), 5: 6 (2%), 6: 2 (1%)
+  active routes per player at the end: 0: 3, 1: 9, 2: 41, 3: 32, 4: 35
+  when routes are declared (fraction of the game): first route median 0.76; all routes median 0.85
+  longest route at the end per player: mean 3.7 centers
+
+MEEPLES AND GOODS
+  meeples on the board: start 246, end 132 (drained 46%)
+  meeples removed, by action: mancala move (with its post) 2588 (57%), upgrade 1198 (26%), route 780 (17%)
+  too few meeples around: upgrades 25 of 622 (4%), routes 65 of 389 (17%); goods paid for a short route: mean 2.5
+  per player per game: mancala moves 7.8, posts placed 7.0, incomes 7.0, upgrades 5.2
+  goods held at the end per player: common 17.2, rare 10.2; unique rare kinds 4.3
+  kinds of goods held at the end: mean 10.4; players with more than 8 kinds (the set cap matters): 105 of 120

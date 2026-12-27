@@ -161,6 +161,12 @@ def main():
                         help='Restart this worker (stop its actors, reconnect, respawn) when '
                              'the trainer has received none of its games for this long. '
                              'Needs a trainer with RemoteStatus; 0 disables (default 20).')
+    parser.add_argument('--watchdog_first_minutes', type=float, default=120.0,
+                        help='The watchdog limit until the trainer has received this worker\'s '
+                             'first game (default 120). All actors start their games together, '
+                             'and a whole self-play game can take longer than --watchdog_minutes '
+                             'on a slow machine; with the short limit the worker restarted every '
+                             '20 min and never finished a game (E001-002, 2026-12-26).')
     args = parser.parse_args()
 
     if args.cpu_only and args.inference_server:
@@ -237,7 +243,9 @@ def main():
             status_proxy = manager.get_remote_status()
             wd_t0 = status_proxy.snapshot()['now']   # trainer clock; ignore older arrivals
             print(f"[Remote] Watchdog on: restarts this worker if the trainer receives none "
-                  f"of its games for {args.watchdog_minutes:g} min"
+                  f"of its games for {args.watchdog_minutes:g} min "
+                  f"({max(args.watchdog_minutes, args.watchdog_first_minutes):g} min until "
+                  f"its first game arrives)"
                   + (f" (restart #{os.environ.get(_WATCHDOG_ENV)})" if restarted else "")
                   + ".", flush=True)
         except Exception as e:
@@ -409,7 +417,8 @@ def main():
     def watchdog_stale_seconds():
         """Seconds since the trainer last received a game from one of our actors (by
         the trainer's clock, counting only arrivals since this process started), or
-        None if the trainer could not be asked. The call runs in a thread with a
+        None if the trainer could not be asked. Sets got_first[0] once any of our games
+        has arrived. The call runs in a thread with a
         timeout, since a broken connection can make it hang rather than fail."""
         import threading
         out = {}
@@ -429,6 +438,8 @@ def main():
             return None
         mine = [t for aid, t in snap['last'].items()
                 if args.actor_id_start <= aid < next_actor_id and t >= wd_t0]
+        if mine:
+            got_first[0] = True
         return snap['now'] - (max(mine) if mine else wd_t0)
 
     def trainer_reachable():
@@ -460,6 +471,7 @@ def main():
     last_stat = time.time()
     last_wd = time.time()
     wd_failures = 0
+    got_first = [False]   # set by watchdog_stale_seconds() once one of our games arrives
     try:
         while True:
             dead = [p for p in list(actor_pool) if not p.is_alive()]
@@ -491,7 +503,10 @@ def main():
                 last_wd = time.time()
                 stale = watchdog_stale_seconds()
                 wd_failures = wd_failures + 1 if stale is None else 0
-                limit = args.watchdog_minutes * 60
+                # The longer allowance until the first game arrives (see
+                # --watchdog_first_minutes), so a whole first game always fits.
+                limit = (args.watchdog_minutes if got_first[0]
+                         else max(args.watchdog_minutes, args.watchdog_first_minutes)) * 60
                 if (stale is not None and stale > limit) or wd_failures >= _WATCHDOG_MAX_FAILURES:
                     restart(f"the trainer has received none of this worker's games for "
                             f"{stale / 60:.1f} min" if stale is not None else

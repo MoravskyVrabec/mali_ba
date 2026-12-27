@@ -46,6 +46,11 @@ older ones are history.
   training, the laptop settings bug) and the D031 self-play teacher plan; updated 18
   October with D032-D038 (uct_c 0.5, pool rebalance, more full searches, guidance 0,
   the analyze_log training-progress dashboard).
+- HANDOFF-20261222, -20261223, -20261225 (.html): the game server and clients, the
+  0.8D rules and tag, and the 0.9E01 design decisions.
+- [HANDOFF-20261226.html](handoffs/HANDOFF-20261226.html): 0.9E01 coded in the engine
+  and both clients, the ini switched to 0.9E01, the 40-game AI study (0.9E01 vs 0.8D),
+  and the first E-series runs (E001-001, E001-002). Start here for E-series work.
 
 ## notes/ (past design notes and write-ups)
 Records of specific changes, investigations and plans, kept for context:

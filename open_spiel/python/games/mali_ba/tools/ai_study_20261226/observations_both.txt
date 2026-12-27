@@ -1,0 +1,16 @@
+== ai40
+set points per player: median 120.0, min 64, max 120; most common [(120, 78), (105, 19), (90, 9), (79, 6)]
+players tied on set points per game (largest tie): {1: 7, 2: 14, 3: 19}
+players at 120 set points per game: {0: 7, 1: 7, 2: 7, 3: 19}
+set points spread (max - min) per game: median 14.0
+centers in cities 587 of 622 (94%)
+route stops in cities 1074 of 1111 (97%); centers on 2+ of the owner's routes 380 of 612 (62%); by count {1: 232, 2: 270, 3: 101, 4: 9}
+active routes per player at the end: <=3: 85, 4: 35, >4: 0 of 120; mean 2.7
+== ai40_08D
+set points per player: median 234.5, min 20, max 1256; most common [(107, 3), (230, 2), (127, 2), (95, 2)]
+players tied on set points per game (largest tie): {1: 38}
+players at 120 set points per game: {0: 37, 1: 1}
+set points spread (max - min) per game: median 63.0
+centers in cities 574 of 618 (93%)
+route stops in cities 1364 of 1443 (95%); centers on 2+ of the owner's routes 464 of 607 (76%); by count {1: 143, 2: 204, 3: 173, 4: 72, 5: 9, 6: 4, 7: 1, 9: 1}
+active routes per player at the end: <=3: 55, 4: 29, >4: 30 of 114; mean 3.6

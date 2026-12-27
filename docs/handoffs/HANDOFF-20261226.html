@@ -1,0 +1,323 @@
+<title>Mali-Ba Handoff: 0.9E01 Built, E-Series Training Started</title>
+<meta name="description" content="26 December 2026: rules 0.9E01 coded in the engine and both clients, the ini switched to 0.9E01, a 40-game AI study under both rule sets, and the first E-series training runs (E001-001, E001-002).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --ink: #1c2130;
+  --muted: #586073;
+  --rule: #dad8cf;
+  --accent: #2c3c8c;
+  --accent-soft: #e5e8f5;
+  --ochre: #9a5a0e;
+  --ochre-soft: #f6ead8;
+  --good: #2a7349;
+  --good-soft: #e1f0e6;
+  --bad: #a23626;
+  --code-bg: #eeede6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131a;
+    --surface: #191c26;
+    --ink: #e5e6eb;
+    --muted: #9aa0b1;
+    --rule: #2c3041;
+    --accent: #a5b4ff;
+    --accent-soft: #222949;
+    --ochre: #e3a54e;
+    --ochre-soft: #33281a;
+    --good: #72c695;
+    --good-soft: #1b3326;
+    --bad: #e7846f;
+    --code-bg: #20232f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131a;
+  --surface: #191c26;
+  --ink: #e5e6eb;
+  --muted: #9aa0b1;
+  --rule: #2c3041;
+  --accent: #a5b4ff;
+  --accent-soft: #222949;
+  --ochre: #e3a54e;
+  --ochre-soft: #33281a;
+  --good: #72c695;
+  --good-soft: #1b3326;
+  --bad: #e7846f;
+  --code-bg: #20232f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-inline: 16px;
+}
+main { max-width: 880px; margin: 0 auto; padding-block: 40px 80px; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; font-weight: 600; }
+h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.4rem; margin: 56px 0 14px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.08rem; margin: 30px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+code, .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; margin: 0 0 16px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.eyebrow { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.status {
+  background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--good);
+  border-radius: 6px; padding: 16px 18px; margin: 24px 0;
+}
+.status h3 { margin: 0 0 8px; }
+.status p:last-child, .status ul:last-child { margin-bottom: 0; }
+.note {
+  background: var(--ochre-soft); border-left: 4px solid var(--ochre); border-radius: 6px;
+  padding: 12px 16px; margin: 18px 0;
+}
+.note p:last-child { margin-bottom: 0; }
+nav.toc { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; }
+nav.toc ol { margin: 0; columns: 2; column-gap: 32px; }
+nav.toc li { margin-bottom: 4px; break-inside: avoid; }
+.table-wrap { overflow-x: auto; margin: 0 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; background: var(--surface); }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.03em; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hl td { background: var(--accent-soft); }
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--rule); }
+.timeline > li { position: relative; padding: 0 0 22px 22px; max-width: none; }
+.timeline > li::before {
+  content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--accent);
+}
+.timeline .when { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); }
+.timeline h3 { margin: 2px 0 6px; }
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.bad { background: var(--ochre-soft); color: var(--ochre); }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding: 14px 16px 6px 54px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; max-width: none; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: var(--surface); font-weight: 600; font-size: 0.85rem; display: grid; place-items: center;
+}
+.steps h3 { margin: 0 0 6px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 0.92rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 560px) {
+  nav.toc ol { columns: 1; }
+  h1 { font-size: 1.6rem; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 6px; }
+}
+</style>
+
+<main>
+  <div class="eyebrow">Mali-Ba · handoff · 26 December 2026</div>
+  <h1>Rules 0.9E01 built, and E-series training started</h1>
+  <p class="sub">Continues <a href="HANDOFF-20261225.html">the 25 December handoff</a>. Written for the agent who picks this up in a new chat. Today rules 0.9E01 went from a draft to working code in the engine and both clients. The ini now plays 0.9E01. A 40-game AI study compared 0.9E01 with 0.8D. The first E-series training runs started: E001-001 was indecisive, and E001-002 is running now. <strong>The roadmap</strong> is <a href="../design/ROADMAP-0.9E01.md"><code>docs/design/ROADMAP-0.9E01.md</code></a>; read it after this page.</p>
+
+  <div class="status">
+    <h3>Where things stand (26 December, about 20:10)</h3>
+    <ul>
+      <li><strong>Training run E001-002 is running</strong> on the desktop, in Rob's own terminal. The laptop's remote workers started at about 20:00, but their games never finished: the worker's 20-minute watchdog restarted it before any game could end (see 3.4). Rob is leaving the desktop running overnight at guidance 0.2. The log is <code>open_spiel/train_runE001-002.log</code>. See <a href="#train">section 3</a>.</li>
+      <li><strong>Everything is committed and pushed</strong>, up to <code>cdd46dc</code>, except the files added for this handoff (<a href="#study">section 4</a>). No <code>rules-0.9E01</code> tag yet.</li>
+      <li><strong>Roadmap:</strong> steps 1–3 are done (rules document, engine switches, clients). Rob is doing step 4, play-testing. Step 5, training, has started.</li>
+      <li><strong>First jobs for the next session:</strong> check how E001-002 is doing (<a href="#watch">3.4</a>). Rob plans to switch to a decaying heuristic guidance once self-play wins hold up. Check that the laptop's games now arrive (3.4). Then pick up the open questions in <a href="#next">section 6</a>.</li>
+    </ul>
+  </div>
+
+  <nav class="toc"><ol start="0">
+    <li><a href="#rob">Working with Rob</a></li>
+    <li><a href="#where">Where everything is</a></li>
+    <li><a href="#done">Done today: rules 0.9E01</a></li>
+    <li><a href="#train">E-series training</a></li>
+    <li><a href="#study">The 40-game AI study</a></li>
+    <li><a href="#allv">Changes for all versions</a></li>
+    <li><a href="#next">Open questions and next steps</a></li>
+    <li><a href="#cmds">Command reference</a></li>
+  </ol></nav>
+
+  <h2 id="rob">0. Working with Rob (standing rules)</h2>
+  <ul>
+    <li><strong>Never compile the C++ engine.</strong> Rob builds it. After an engine edit, hand over the build command and the check scripts to run.</li>
+    <li><strong>Commit and push only when he asks.</strong> Commit in <code>/media/robp/UD/Projects/mali_ba</code> (branch <code>main</code>, GitHub MoravskyVrabec/mali_ba). The open_spiel tree reaches it only through symlinks, so its git never shows mali_ba changes.</li>
+    <li><strong>Rob runs training and remote workers in his own terminals.</strong> Give him the command line; don't start training or workers yourself. Don't stop or restart worker actors unless the problem is confirmed: games in progress have no checkpoint.</li>
+    <li><strong>No comments on the same line in ini files.</strong> Python's configparser fails on <code>key = value  # note</code>. Put comments on their own lines.</li>
+    <li><strong>Write command output to a log file first, then grep the file.</strong> Don't pipe a long command straight into grep.</li>
+    <li><strong>Game features go into both the web client and the pygame client</strong>, each tested headlessly. The 3D view is web-only. Sometimes he asks for a change in pygame only; respect that.</li>
+    <li><strong>Python:</strong> <code>conda activate mali_ba</code>, or <code>/home/robp/miniconda3/envs/mali_ba/bin/python</code>.</li>
+    <li><strong>Don't rename</strong> the engine classes (MaliBaObserver, MaliBaTest, MakeMaliBaObserver), MaliBaQueueManager, or the training password.</li>
+    <li><strong>Run naming (decided today):</strong> E001 is the <em>rule set</em>. Runs are E001-001, E001-002, and so on (weights <code>mali_ba_agent_vE001-NNN.*</code>, log <code>train_runE001-NNN.log</code>). All runs under E001 share the buffer <code>mali_ba_buffer.E001.pkl.gz</code>.</li>
+  </ul>
+
+  <h2 id="where">1. Where everything is</h2>
+  <div class="table-wrap"><table>
+    <tr><th>What</th><th>Path</th></tr>
+    <tr><td>Game code, trainer, ini, tools</td><td><code>/media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba/</code> (the trainer runs from here)</td></tr>
+    <tr><td>C++ engine</td><td><code>/media/robp/UD/Projects/mali_ba/open_spiel/games/mali_ba/</code>. Its <code>mali_ba.ini</code> is an old copy that nothing uses.</td></tr>
+    <tr><td>The live ini</td><td><code>open_spiel/python/games/mali_ba/mali_ba.ini</code>. Training, the game server and the scripts all read it.</td></tr>
+    <tr><td>Training logs, buffers, built pyspiel</td><td><code>/media/robp/UD/Projects/open_spiel/</code> (<code>train_run*.log</code>, <code>mali_ba_buffer*.pkl.gz</code>, <code>build/python</code>)</td></tr>
+    <tr><td>Game server and clients</td><td><code>play/</code>: <code>server.py</code>, <code>session.py</code>, <code>goods.py</code>, <code>web/index.html</code>, <code>web/board3d.js</code>, <code>pygame_client.py</code></td></tr>
+    <tr><td>Docs</td><td><code>mali_ba/docs/</code>: <code>design/ROADMAP-0.9E01.md</code>, <code>design/ALL-VERSIONS-CHANGES.md</code>, <code>design/GAME_SERVER_PROTOCOL.md</code>, <code>rules/</code>, <code>handoffs/</code>, <code>guides/</code>. <code>mali_ba/TODO.md</code> holds the to-do list.</td></tr>
+    <tr><td>Laptop (remote workers)</td><td><code>robp@192.168.0.241</code>. Its copy of the code and ini must match the desktop's.</td></tr>
+  </table></div>
+
+  <h2 id="done">2. Done today: rules 0.9E01 <span class="tag good">done</span></h2>
+  <p>The rules document is <code>docs/rules/Mali-ba rules (Mancala-style game)-0.9E01.md</code>. Commits today, oldest first: <code>05cd221</code>, <code>8d1f061</code> (roadmap decisions), <code>08e5691</code> (rules draft), <code>faa7218</code> (engine switches), <code>eaed084</code> (clients), <code>765ca01</code> (client display), <code>0ab4270</code> (ini switched to 0.9E01; server names; study findings), <code>db3e224</code> (roadmap), <code>cdd46dc</code> (analyze_log).</p>
+  <h3>The 0.9E01 settings (now in <code>mali_ba.ini</code>)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Setting</th><th>0.8D</th><th>0.9E01</th></tr>
+    <tr><td><code>rules_version</code> ([GameSettings])</td><td>0.8D</td><td>0.9E01</td></tr>
+    <tr><td><code>max_centers_per_route</code></td><td>5</td><td>6</td></tr>
+    <tr><td><code>max_active_routes</code></td><td>-1 (no limit)</td><td>4 (a new route replaces one the player gives up)</td></tr>
+    <tr><td><code>allow_route_extension</code></td><td>false</td><td>true</td></tr>
+    <tr><td><code>meeple_removal</code></td><td>classic</td><td>traders (the <code>traders_*</code> keys: remove 1 per mancala end, 2 per post, 2 per upgrade, 2–5 per route by length; each meeple short costs 2 common or 1 rare good, for upgrades and routes only)</td></tr>
+    <tr><td><code>set_max_kinds</code> / <code>sets_scored</code></td><td>0 / 0 (no limits)</td><td>8 / 2 (so at most 60 + 60 = 120 set points)</td></tr>
+    <tr><td><code>end_game_finish_round</code></td><td>false</td><td>true (once the end is triggered, play finishes the round)</td></tr>
+    <tr><td><code>starting_common_goods_by_seat</code></td><td>0,1,2</td><td>0,1,2,3,4 (the same for 3 players)</td></tr>
+    <tr><td><code>mcts_buffer_fraction</code> ([MLTraining])</td><td>1.00</td><td>0.80 (see 3.2)</td></tr>
+  </table></div>
+  <p>To get 0.8D back: <code>git checkout rules-0.8D</code>, or pass the 0.8D values as overrides (as <code>tools/ai_games.py</code> does with <code>RULESET=0.8D</code>).</p>
+  <h3>Engine (Rob built it; the checks pass)</h3>
+  <ul>
+    <li>Meeple removal under traders, with shortfall payments. Seats that choose their own goods (humans) get two new phases, MEEPLE_REMOVAL and SHORTFALL_PAYMENT. <strong>Bots follow a fixed rule, so training never enters these phases.</strong> When only one payment is possible, the engine pays it automatically.</li>
+    <li>Set limits. Fixed on the way: with <code>set_max_kinds</code> the engine stopped after max(count) sets, so goods left out of a full set never formed a second set. It now runs up to <code>sets_scored</code> or the total number of goods. Checked optimal by brute force.</li>
+    <li><code>get_game_end_triggering_player()</code> is in the bindings.</li>
+    <li>Check scripts: <code>check_traders.py</code> (parts A–E), <code>play/test_goods.py</code> (takes <code>--rule</code>), <code>play/test_traders.py</code>, plus the older <code>check_*.py</code>.</li>
+  </ul>
+  <h3>Clients and server</h3>
+  <ul>
+    <li>Both clients: meeple-removal picks (highlighted hexes, one click per meeple, with a prompt saying how many are left and why); shortfall payment in the goods popup; the new set rules in the goods previews (<code>play/goods.py</code>), with a "Not scored" row; route shape markers on the main board; who triggered the end, in the end-of-game summary.</li>
+    <li>Seat names: "Program Bot" (heuristic) and "AI Bot" (network), with the model and sims in small grey text beside it while development goes on.</li>
+    <li>Server names and game ids: see <a href="#allv">section 5</a>.</li>
+  </ul>
+
+  <h2 id="train">3. E-series training</h2>
+  <h3>3.1 E001-001 <span class="tag bad">indecisive; replaced</span></h3>
+  <ul>
+    <li>Fresh weights, <code>--bootstrap_episodes 10000</code>, LR 0.0002, heuristic guidance 0 (the ini value, set at D038 for a strong network). Started 19:05, stopped about 19:51.</li>
+    <li>Bootstrap: 47% of heuristic games ended in a win (rare goods 98%, Timbuktu–coast 2%). The bootstrap pool filled to 20,000 positions.</li>
+    <li><strong>The network's own self-play won 1 game in 127.</strong> Every other game ran to 500 moves. A fresh network with no heuristic in its search can't finish games.</li>
+    <li>It looked like a sudden collapse because 399 heuristic games were still being played when the bootstrap ended. They arrived in the MCTS phase with a 46% win rate. analyze_log now counts them as bootstrap games (<code>cdd46dc</code>).</li>
+    <li>Files renamed to <code>mali_ba_agent_vE001-001.*</code> (plus <code>_bootstrap</code> snapshots), <code>train_runE001-001.log</code> and <code>value_checks_train_runE001-001.csv</code>.</li>
+  </ul>
+  <h3>3.2 Buffer facts worth knowing</h3>
+  <ul>
+    <li><code>replay_buffer_size = 100000</code> (from the ini): 80% self-play pools and 20% bootstrap, at <code>mcts_buffer_fraction = 0.80</code>. <strong>At the old 1.00 the bootstrap pool held one position</strong>, so <code>--bootstrap_episodes</code> games were played and then thrown away. That's why it was changed.</li>
+    <li>The self-play share is split into pools: Timbuktu wins 35%, rare-goods wins 55%, near-win timeouts 5%, other timeouts the rest. The Timbuktu pool is reserved even while such wins are rare.</li>
+    <li>Only 1 position in 32 of each game is kept (<code>buffer_keep_every</code>). At about 88.6 KB per position, a full buffer is about 9 GB of RAM; the saved file is about 50–200 MB.</li>
+    <li>The trainer keeps <strong>only bootstrap games that end in a win</strong> (a filter marked "TEMPORARY" in <code>train_mali_ba.py</code>, around line 2412).</li>
+    <li>Saved buffers are checked against the input size and the observation frame, <em>not</em> the rules version. Never load a D-series buffer into an E run: its value targets come from 0.8D games.</li>
+  </ul>
+  <h3>3.3 E001-002 <span class="tag good">running</span></h3>
+  <p>Started 19:57 from E001-001's weights and the E001 buffer (bootstrap 20,000 positions restored). Rob changed some settings himself; the startup printout shows:</p>
+  <dl class="kv">
+    <dt>Episodes</dt><dd>10,000 (<code>--num_episodes</code>), <code>--bootstrap_episodes 0</code></dd>
+    <dt>Heuristic guidance</dt><dd><strong>0.2 → 0.2</strong> (held steady; the decay settings 2000–5000 do nothing while start = final)</dd>
+    <dt>Learning rate</dt><dd>0.0002, Adam, constant</dd>
+    <dt>Search</dt><dd>uct_c 0.5; sims 100 / 300 / 600 by move (starting at moves 0 / 100 / 300); full search on 55% of moves; mover-relative frame</dd>
+    <dt>Saves</dt><dd><code>mali_ba_agent_vE001-002.*</code>; buffer <code>open_spiel/mali_ba_buffer.E001.pkl.gz</code></dd>
+  </dl>
+  <p>First 14 self-play games (20:05): <strong>all 14 natural wins</strong> (rare goods 11, Timbuktu–coast 3), wins by seat 3 / 5 / 6. Early results lean decisive, because 500-move games finish last. Judge the rate after about 30 minutes.</p>
+  <p><strong>First full cycle (20:09):</strong> 22 natural wins in 52 finished games (42%), with 16 games of the cycle still running. If those all time out, the cycle's rate is about 32%. In E001-001 it was 0.8%. Wins by seat 18 / 17 / 16. Timbuktu–coast 3 of the 22 (all by seat 3). The rolling win rate fell from 67% to 17% across the cycle; that is finish order (all actors start together, and 500-move games end last), not a decline. Judge from the second cycle on. No remote (laptop) games had arrived yet.</p>
+  <p><strong>At 20:56 (59 minutes, 357 self-play games):</strong> 74 natural wins (21%). The last three 50-game windows read 26%, 22% and 14%, so the rate may still be falling. Timbuktu–coast is 18–29% of recent wins, up from 14%. Wins by seat 112 / 113 / 123 (even). Buffer at 20:52: 30,258 of 100,000 positions. Bootstrap pool 20,000 of 20,000. Self-play pools: rare-goods wins 2,960 of 44,000; Timbuktu wins 174 of 28,000; near-win timeouts 4,000 of 4,000; other timeouts 3,124 of 4,000. Batch shares (timeout / near-win / rare goods / Timbuktu) were 0.30 / 0.39 / 0.28 / 0.02, so the full near-win pool outweighs the near-empty win pools for now. If that persists, lower <code>near_win_pool_fraction</code> in a later run.</p>
+  <p><strong>Overnight plan (Rob):</strong> leave E001-002 running overnight at guidance 0.2, to fill the buffer and see whether the win rate holds. In the morning, run analyze_log and look at the win-rate trend and the pool fill. If wins hold up, start E001-003 with decaying guidance (3.3).</p>
+  <p><strong>Rob's plan:</strong> once self-play wins hold up at a decent rate, switch to heuristic guidance that decays to 0 (for example <code>--heuristic_guidance_weight 0.2 --heuristic_guidance_weight_final 0.0</code>, with the decay over MCTS games 2000–5000 from the ini). That means a restart as E001-003, loading E001-002's weights and the same buffer.</p>
+  <h3 id="watch">3.4 What to watch</h3>
+  <ul>
+    <li><strong>Self-play win rate</strong> (analyze_log, "WIN CONDITIONS (MCTS games)"). If it falls toward E001-001's 1%, guidance is too low.</li>
+    <li><strong>Wins by seat</strong> ("PLAYER WIN BALANCE", and the new "won by" columns). D042 under 0.9E01 won 58% from seat 3 (<a href="#study">section 4</a>). If E bots lean the same way, the rules are the likely cause (finish the round), not the bot.</li>
+    <li><strong>Timbuktu–coast share.</strong> Rob expects it to grow, since it takes fewer moves. Watch the MCTS-timbuktu pool fill.</li>
+    <li><strong>Laptop problem (found 21:00):</strong> its workers play 0.9E01 (their SETUP lines say <code>rules=0.9E01</code>), but none of their games finished. The cause is <strong>the remote worker's watchdog</strong> (<code>remote_actors.py --watchdog_minutes</code>, default 20). It restarts the worker when the trainer has received none of its games for 20 minutes, and a 0.9E01 self-play game on the laptop takes longer than that (move 280 after 17 minutes, 500-move games, 600 sims from move 300). All actors start together, so each batch was killed before any game finished: batches started at 20:01, 20:23 and 20:45, with "WATCHDOG ... restart #2" in the laptop's terminal. <strong>Fix given to Rob:</strong> restart the laptop worker with <code>--watchdog_minutes 90</code> (0 turns it off). Check in the morning that "MCTS remote" games appear. <strong>Lasting fix (made 21:10, in <code>remote_actors.py</code>):</strong> a new option <code>--watchdog_first_minutes</code> (default 120). It is the limit until the trainer has received the worker's first game; after that, <code>--watchdog_minutes</code> (20) applies. A watchdog restart starts the longer allowance again. The laptop needs this code (pull or rsync) before it takes effect; until then, use <code>--watchdog_minutes 90</code>.</li>
+    <li><strong>Laptop, in general:</strong> remote workers show as "MCTS remote" in the FINISHED counts (actor ids of 100000 and up). <strong>Check that the laptop is playing 0.9E01</strong>, since its workers read their own <code>mali_ba.ini</code>. They need commit <code>0ab4270</code> or later; it wasn't confirmed that the laptop pulled it. If remote games show 0.8D behaviour (no route cap, classic meeple removal), stop the laptop workers, pull, and restart them.</li>
+    <li>POLICY FIT gap and the value-head calibration, as in the D series. A rising loss while the buffer fills is normal.</li>
+  </ul>
+  <h3>3.5 Not used: pretrain_heuristic.py</h3>
+  <p><code>pretrain_heuristic.py</code> (1–2 October, P001–P003) is an alternative to <code>--bootstrap_episodes</code>. Rob prefers the bootstrap. Today it gained mover-relative support (<code>--frame</code>, default from the ini), because it predated mover-relative training; a smoke test passed. It doesn't train the aux heads (they start random when loaded).</p>
+
+  <h2 id="study">4. The 40-game AI study</h2>
+  <p>D042 (trained on 0.8D) at 300 sims in all three seats, seeds 1000–1039, once under 0.9E01 and once under 0.8D. The full findings are in the roadmap (G1–G7 for 0.9E01, H1–H6 for the comparison). The key numbers:</p>
+  <div class="table-wrap"><table>
+    <tr><th></th><th class="n">0.8D</th><th class="n">0.9E01</th></tr>
+    <tr><td>Wins by seat 1 / 2 / 3</td><td class="n">25 / 40 / 35%</td><td class="n">10 / 32 / 58%</td></tr>
+    <tr><td>Median winning margin</td><td class="n">38 pts</td><td class="n">16 pts</td></tr>
+    <tr><td>Share of the score from sets</td><td class="n">68%</td><td class="n">46%</td></tr>
+    <tr><td>Players at exactly 120 set points (the cap)</td><td class="n">—</td><td class="n">78 of 120</td></tr>
+    <tr><td>Meeples gone at the end</td><td class="n">12%</td><td class="n">46%</td></tr>
+    <tr><td>Active routes per player at the end</td><td class="n">3.6 (up to 12)</td><td class="n">2.7 (cap 4)</td></tr>
+    <tr><td>Centers in cities</td><td class="n">93%</td><td class="n">94%</td></tr>
+    <tr><td>The player who ended the game won</td><td class="n">88%</td><td class="n">78%</td></tr>
+  </table></div>
+  <p>Rob watched AI-only games before seeing the numbers. He noticed the board losing meeples, the two end triggers splitting evenly, three-way ties at 120 set points, centers only in cities, and rarely more than three routes. The data agreed with all five.</p>
+  <p><strong>Re-running it:</strong> the scripts are now in <code>tools/</code> (added for this handoff, not yet committed): <code>ai_games.py</code> (environment variables <code>RULESET</code>, <code>MODEL</code>, <code>SIMS</code>), <code>ai_report.py</code> and <code>ai_observations.py</code>. The 26 December reports are in <code>tools/ai_study_20261226/</code>. Commands are in <a href="#cmds">section 7</a>. Running it with an E-series model is the way to test G1/H1 (the seat-3 lead) and G2/H2 (sets) once a decent E checkpoint exists.</p>
+
+  <h2 id="allv">5. Changes for all versions</h2>
+  <p><code>docs/design/ALL-VERSIONS-CHANGES.md</code> lists display and server changes that apply to every rules version from now on. Add to it whenever such a change is made. Entries so far: route shape markers, who triggered the end in the summary, bot seat names, the meeples-left-to-drop box, smaller pygame city names, and (today) <strong>server names and game ids</strong>:</p>
+  <ul>
+    <li><code>python -m mali_ba.play.server --name NAME</code> (letters and digits). Without it, the server picks a three-letter word at random from Rob's list of 100 (<code>SERVER_NAMES</code> in <code>server.py</code>).</li>
+    <li>Game ids are the name in capitals plus a five-digit number, counted up from 1 by each server instance: <code>DOG00001</code>, <code>DOG00002</code>, and so on.</li>
+    <li>The name appears in <code>/api/info</code> (<code>server_name</code>), the web lobby heading, the browser tab, the pygame window title, and the server's startup line.</li>
+  </ul>
+
+  <h2 id="next">6. Open questions and next steps</h2>
+  <ol class="steps">
+    <li><h3>Steer E001 to a decisive, strong network</h3><p>Use the guidance decay (3.3), then the usual D-series method. Compare checkpoints with <code>ab_eval.py</code> (mover-relative flags). Halve the learning rate at plateaus. Write a handoff after each run.</p></li>
+    <li><h3>Seat-3 lead (roadmap G2/H1)</h3><p>Re-measure with E bots (<code>seat_balance.py --mover_relative</code>, or <code>tools/ai_games.py</code> with <code>MODEL=E001-NNN</code>). If it stays, try the 0.8D end (no finishing round) or another finish.</p></li>
+    <li><h3>Set cap at 120 (G1/H2)</h3><p>Under 0.9E01, sets stop separating players; under 0.8D they decided most games. Options: <code>set_max_kinds</code> above 8, a third scored set, or points for goods past the cap. This is a rules decision for Rob.</p></li>
+    <li><h3>Input planes (roadmap open question E)</h3><p>The network can't see how many routes each player has against the cap of 4 (route planes mark hexes, with overlaps summed), or whether the end has been triggered and the round is finishing. Kept out of E001 to keep the input shape. Adding them changes the shape (C++ observer edit, Rob builds, then fresh weights or zero-padded input channels).</p></li>
+    <li><h3>Tag <code>rules-0.9E01</code></h3><p>The plan was to tag at the start of E training. Not done yet; ask Rob.</p></li>
+    <li><h3>Smaller items</h3><p>analyze_log still prints the outdated quick_win_threshold advice and a "NO-KILL EXPERIMENT" section. The 0.9E01 rules document says "draft". The roadmap's open questions C (separate trade networks) and D (re-measure the October numbers under 0.9E01) are still open.</p></li>
+  </ol>
+
+  <h2 id="cmds">7. Command reference</h2>
+  <h3>Training (Rob runs it; E001-002 shown, adjust for the next run)</h3>
+  <pre><code>cd /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba
+conda activate mali_ba
+python train_mali_ba.py --config_file mali_ba.ini --num_actors 68 --num_episodes 10000 \
+  --bootstrap_episodes 0 --max_simulations 800 --batch_size 128 --learning_rate 0.0002 \
+  --heuristic_guidance_weight 0.2 --heuristic_guidance_weight_final 0.2 \
+  --distributed --remote_actors 40 --queue_port 50000 \
+  --load_model_path mali_ba_agent_vE001-001.weights.h5 \
+  --save_model_path mali_ba_agent_vE001-002.weights.h5 \
+  --save_buffer_path /media/robp/UD/Projects/open_spiel/mali_ba_buffer.E001.pkl.gz \
+  --save_every 20 --replay_game 5 2>&1 | tee /media/robp/UD/Projects/open_spiel/train_runE001-002.log</code></pre>
+  <p>Remote workers: <code>python remote_actors.py --server_host &lt;desktop IP&gt; --server_port 50000</code> on the laptop, after syncing the code and ini.</p>
+  <h3>Analysis (read-only; safe while training runs)</h3>
+  <pre><code>cd /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba
+python analyze_log.py --no-plot /media/robp/UD/Projects/open_spiel/train_runE001-002.log &gt; /tmp/al.log
+python analyze_log.py /media/robp/UD/Projects/open_spiel/train_runE001-002.log --compare /media/robp/UD/Projects/open_spiel/train_runE001-001.log</code></pre>
+  <h3>Game server and clients</h3>
+  <pre><code>cd /media/robp/UD/Projects/open_spiel
+PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.play.server --host 0.0.0.0 --port 8765 [--name dog] [--rule key=value ...]
+PYTHONPATH=open_spiel/python/games python -m mali_ba.play.pygame_client --new ai,ai,ai --bot_delay 1</code></pre>
+  <h3>AI study</h3>
+  <pre><code>cd /media/robp/UD/Projects/open_spiel
+T=/media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba/tools
+export PYTHONPATH=build/python:open_spiel/python/games:. OMP_NUM_THREADS=1
+# one process per seed range; only one may use the GPU, so give the others CUDA_VISIBLE_DEVICES=-1
+RULESET=0.9E01 MODEL=D042 SIMS=300 python $T/ai_games.py OUT_DIR 1000 1008 1016 1024 1032
+RULESET=0.9E01 python $T/ai_report.py OUT_DIR &gt; OUT_DIR/report.txt
+python $T/ai_observations.py OUT_DIR</code></pre>
+  <p>Without the training load, a game took about 140 s on the CPU and about 50 s on the GPU. Don't run the study while Rob is training on the desktop.</p>
+
+  <footer>Prepared 26 December 2026, evening, while E001-002 was running. Continues <a href="HANDOFF-20261225.html">HANDOFF-20261225</a>. The roadmap is <a href="../design/ROADMAP-0.9E01.md">docs/design/ROADMAP-0.9E01.md</a>; the all-versions list is <a href="../design/ALL-VERSIONS-CHANGES.md">docs/design/ALL-VERSIONS-CHANGES.md</a>.</footer>
+</main>
