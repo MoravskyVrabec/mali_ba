@@ -140,6 +140,7 @@ def parse_log(path):
     last_finished_actor = None         # carry actor id from FINISHED to next RECEIVED line
     last_finished_inter_rewards = None # carry inter_rewards from FINISHED to next RECEIVED line
     last_finished_rewarded_steps = None
+    last_finished_heuristic = False    # last FINISHED came from a heuristic (bootstrap) actor
     last_finished_game_idx = None      # index into games[] of the last FINISHED entry, so the
                                        # subsequent RECEIVED line can correct its is_bootstrap flag
                                        # (MCTS actors using heuristic guidance log "Heuristic Actor"
@@ -162,6 +163,7 @@ def parse_log(path):
                                   # (absent in logs predating playout cap randomization)
 
     max_play_moves = None         # from the game's startup log; sets the time-penalty tiers
+    rules_versions = Counter()    # rules=... on SETUP lines (2026-12-26; older logs have none)
     buffer_keep_every = None      # positions kept per game (1 in N); absent before 2026-10-01
 
     with open(path) as f:
@@ -170,6 +172,10 @@ def parse_log(path):
                 _mk = re.search(r'buffer_keep_every\s*:\s*(\d+)', line)
                 if _mk:
                     buffer_keep_every = max(1, int(_mk.group(1)))
+            if ' SETUP ' in line and ' rules=' in line:
+                _rv = re.search(r' rules=(\S+)', line)
+                if _rv:
+                    rules_versions[_rv.group(1)] += 1
             if max_play_moves is None and 'max_play_moves:' in line:
                 _mm = re.search(r'max_play_moves:\s*(\d+)', line)
                 if _mm:
@@ -190,6 +196,9 @@ def parse_log(path):
                 rewarded_steps = int(rewarded_steps_s) if rewarded_steps_s else None
                 is_win = reason != 'Max game length reached'
                 is_bootstrap = heuristic_prefix is not None
+                # A heuristic actor's game: "Heuristic Actor" and no heuristic_weight= field
+                # (self-play actors always log heuristic_weight=). See RECEIVED below.
+                last_finished_heuristic = is_bootstrap and 'heuristic_weight=' not in line
                 last_finished_is_win = is_win
                 last_finished_actor = int(actor)
                 last_finished_inter_rewards = inter_rewards
@@ -244,14 +253,23 @@ def parse_log(path):
                     'actor': last_finished_actor,
                     'inter_rewards': last_finished_inter_rewards,
                     'rewarded_steps': last_finished_rewarded_steps,
+                    # Heuristic games still being played when the bootstrap count was reached
+                    # are received in the MCTS phase (and go into the MCTS pools).
+                    'late_heuristic': phase != 'Bootstrap' and last_finished_heuristic,
                 })
                 # Use the RECEIVED phase as the authoritative bootstrap/MCTS classifier.
                 # MCTS actors with heuristic guidance log "Heuristic Actor" in their
                 # FINISHED lines (same as bootstrap actors), so the prefix alone is
                 # unreliable. Correct the preceding FINISHED entry now that we know the phase.
+                # Exception (2026-12-26): a game a heuristic actor played (see FINISHED) stays
+                # a bootstrap game. In E001-001 the ~425 heuristic games in flight when the
+                # bootstrap ended were counted as MCTS games, and their 46% win rate made the
+                # network's own games (about 1%) look like a sudden collapse.
                 if last_finished_game_idx is not None:
-                    games[last_finished_game_idx]['is_bootstrap'] = (phase == 'Bootstrap')
+                    games[last_finished_game_idx]['is_bootstrap'] = (
+                        phase == 'Bootstrap' or last_finished_heuristic)
                 last_finished_game_idx = None
+                last_finished_heuristic = False
                 last_finished_is_win = None
                 last_finished_actor = None
                 last_finished_inter_rewards = None
@@ -428,6 +446,7 @@ def parse_log(path):
         'first_time': first_time,
         'last_time': last_time,
         'max_play_moves': max_play_moves or 420,
+        'rules_versions': rules_versions,
         'buffer_keep_every': buffer_keep_every or 1,
         'last_buffer_state': last_buffer_state,
         'last_adaptive_fraction': last_adaptive_fraction,
@@ -465,6 +484,29 @@ def num_width(*values, minimum=4):
     runs past 9,999 games or training steps, so ranges stay in columns."""
     vals = [abs(int(v)) for v in values if v is not None]
     return max(minimum, len(str(max(vals)))) if vals else minimum
+
+
+def _winner_of(g):
+    """Player with the highest return (-1 if none)."""
+    r = g.get('returns') or []
+    return r.index(max(r)) if r else -1
+
+
+# Win-reason tables (2026-12-26): per player, who ended the game and who won it. They
+# were one set of columns, labelled P0..., that counted the player who ended the game;
+# with end_game_finish_round the two differ more often.
+def _player_cols(n):
+    return ('  ended by' + ''.join(f' {f"P{p}":>5}' for p in range(n)) +
+            '  won by' + ''.join(f' {f"P{p}":>5}' for p in range(n)))
+
+
+def _player_rule(n):
+    return '  ' + '─' * (8 + 6 * n) + '  ' + '─' * (6 + 6 * n)
+
+
+def _player_counts(trig, won, n):
+    return ('  ' + ' ' * 8 + ''.join(f' {trig.get(p, 0):5d}' for p in range(n)) +
+            '  ' + ' ' * 6 + ''.join(f' {won.get(p, 0):5d}' for p in range(n)))
 
 
 def section(title):
@@ -802,9 +844,9 @@ def print_win_timeout_comparison(mcts_games, sample_n=5):
             f'(last {len(recent_wins)} wins / last {len(recent_timeouts)} timeouts)')
 
     def _widx(g):
-        """Player index of winner (wins: trigger, timeouts: argmax returns)."""
-        if g['is_win'] and g.get('trigger', -1) >= 0:
-            return g['trigger']
+        """Player index of the winner: the highest return. (Until 2026-12-26 a win
+        took the player who triggered the end, but the winner is the score leader,
+        who with end_game_finish_round is often someone else.)"""
         returns = g.get('returns', [])
         return returns.index(max(returns)) if returns else -1
 
@@ -932,6 +974,7 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
     n_received = len(received)
     n_bootstrap_rcvd = sum(1 for r in received if r.get('phase') == 'Bootstrap')
     n_mcts_rcvd = n_received - n_bootstrap_rcvd
+    n_late_heuristic = sum(1 for r in received if r.get('late_heuristic'))
     n_target = received[-1]['total'] if received else '?'
     n_finished = len(games)
     n_bootstrap_fin = sum(1 for g in games if g['is_bootstrap'])
@@ -948,8 +991,15 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
         delta = data['last_time'] - data['first_time']
         elapsed_min = delta.total_seconds() / 60
 
+    _rv = data.get('rules_versions') or {}
+    print(f'  Rules version             : '
+          + (', '.join(f'{v} ({n} SETUP lines)' for v, n in sorted(_rv.items())) if _rv
+             else 'not logged (logs before rules=... on SETUP lines)'))
     print(f'  Games received by learner : {n_received} / {n_target}  '
           f'(bootstrap: {n_bootstrap_rcvd}, MCTS: {n_mcts_rcvd})')
+    if n_late_heuristic:
+        print(f'    of the MCTS ones, {n_late_heuristic} were heuristic games still being played '
+              f'when the bootstrap ended; they are counted as bootstrap games below')
     print(f'  Added to weights          : {n_bootstrap_added + n_mcts_added}  '
           f'(bootstrap: {n_bootstrap_added}, MCTS: {n_mcts_added})')
     nw_mcts = data.get('near_win_retained_count', 0)
@@ -1008,23 +1058,25 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
         if b_reason_counts:
             b_reason_lengths = defaultdict(list)
             b_reason_player_triggers = defaultdict(Counter)
+            b_reason_player_wins = defaultdict(Counter)
             for g in b_wins:
                 b_reason_lengths[g['reason']].append(g['moves'])
                 b_reason_player_triggers[g['reason']][g['trigger']] += 1
+                b_reason_player_wins[g['reason']][_winner_of(g)] += 1
 
             n_players_b = max(len(g['returns']) for g in b_wins) if b_wins else 0
-            player_cols_b = ''.join(f'  P{p}' for p in range(n_players_b))
+            player_cols_b = _player_cols(n_players_b)
             total_b_wins = len(b_wins)
 
             print()
             print(f'  {"Win reason":<42}  {"count":>5}  {"pct":>5}  {"avg len":>7}{player_cols_b}')
-            print(f'  {"─"*42}  {"─"*5}  {"─"*5}  {"─"*7}' + '  ──' * n_players_b)
+            print(f'  {"─"*42}  {"─"*5}  {"─"*5}  {"─"*7}' + _player_rule(n_players_b))
             for reason, count in b_reason_counts.most_common():
                 lengths = b_reason_lengths[reason]
                 avg_len = sum(lengths) / len(lengths)
                 w_pct = pct(count, total_b_wins)
-                ptrig = b_reason_player_triggers[reason]
-                p_cols = ''.join(f'  {ptrig.get(p, 0):2d}' for p in range(n_players_b))
+                p_cols = _player_counts(b_reason_player_triggers[reason],
+                                        b_reason_player_wins[reason], n_players_b)
                 print(f'  {reason:<42}  {count:5d}  {w_pct:>5}  {avg_len:7.0f}{p_cols}')
 
         b_win_lengths = [g['moves'] for g in b_wins]
@@ -1083,9 +1135,11 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
         # Per-reason stats: count, avg game length, player trigger breakdown
         reason_lengths = defaultdict(list)
         reason_player_triggers = defaultdict(Counter)
+        reason_player_wins = defaultdict(Counter)
         for g in wins:
             reason_lengths[g['reason']].append(g['moves'])
             reason_player_triggers[g['reason']][g['trigger']] += 1
+            reason_player_wins[g['reason']][_winner_of(g)] += 1
 
         # Trend: per-reason counts in first vs second half of MCTS games
         half = len(mcts_games) // 2
@@ -1095,13 +1149,13 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
         late_counts  = Counter(g['reason'] for g in late_wins)
 
         n_players = max(len(g['returns']) for g in wins) if wins else 0
-        player_cols = ''.join(f'  P{p}' for p in range(n_players))
+        player_cols = _player_cols(n_players)
 
         print()
         print(f'  {"Win reason":<42}  {"count":>5}  {"pct":>5}  {"avg len":>7}  '
               f'{"early→late":>11}{player_cols}')
         print(f'  {"─"*42}  {"─"*5}  {"─"*5}  {"─"*7}  {"─"*11}' +
-              '  ──' * n_players)
+              _player_rule(n_players))
         total_wins = len(wins)
         for reason, count in reason_counts.most_common():
             lengths = reason_lengths[reason]
@@ -1110,8 +1164,8 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
             e = early_counts.get(reason, 0)
             l = late_counts.get(reason, 0)
             trend = f'{e:4d} → {l:4d}'
-            ptrig = reason_player_triggers[reason]
-            p_cols = ''.join(f'  {ptrig.get(p, 0):2d}' for p in range(n_players))
+            p_cols = _player_counts(reason_player_triggers[reason],
+                                    reason_player_wins[reason], n_players)
             print(f'  {reason:<42}  {count:5d}  {w_pct:>5}  {avg_len:7.0f}  {trend:>11}{p_cols}')
 
     win_lengths = [g['moves'] for g in wins]
