@@ -795,8 +795,25 @@ function renderBoard(pop) {
   for (const k of G.filter) { const c = px(k.split(",").map(Number));
     el("circle", {cx: c[0], cy: c[1], r: R * 0.82, fill: "none", stroke: "#000", "stroke-width": 1.8}, gTop); }
   if (G.hoverMove && G.hoverMove.hexes) drawRoute(gTop, G.hoverMove.hexes, v.current_seat, 1, true);
+  drawHand(gTop, mancala, mid.meeplesInHand || []);
   if (G.hoverMove && G.hoverMove.hex) { const c = px(G.hoverMove.hex);
     el("circle", {cx: c[0], cy: c[1], r: R * 0.85, fill: "none", stroke: "#000", "stroke-width": 2.2}, gTop); }
+}
+// During a mancala move: the meeples still to drop, in a box beside the mancala's hex,
+// next to drop first (the engine drops the last one in hand first, so the list is
+// reversed; that one is ringed), with the count. Shown to everyone watching. (The 3D
+// view carries them on the pointer instead.)
+function drawHand(g, k, hand) {
+  if (!k || !hand.length || !G.validKeys.has(k)) return;
+  const c = px(k.split(",").map(Number)), r = R * 0.1, step = 2 * r + 1.2, per = 8;
+  const order = hand.slice().reverse(), rows = Math.ceil(order.length / per);
+  const w = Math.max(R * 1.25, Math.min(order.length, per) * step + 3), h = 7.5 + rows * step + 1.5;
+  const x = c[0] + R * 0.95, y = c[1] - R * 0.95;
+  el("rect", {x, y, width: w, height: h, rx: 2, fill: "#fff", opacity: 0.95, stroke: "#000", "stroke-width": 0.4}, g);
+  el("text", {x: x + 1.5, y: y + 5, "font-size": 4.2, fill: "#1d1a16"}, g).textContent = `${order.length} to drop`;
+  order.forEach((mc, i) => el("circle", {cx: x + 1.5 + r + (i % per) * step, cy: y + 7.5 + r + Math.floor(i / per) * step, r,
+    fill: MEEPLE_RGB[mc] || "#999", stroke: "#222", "stroke-width": 0.4}, g));
+  el("circle", {cx: x + 1.5 + r, cy: y + 7.5 + r, r: r + 0.8, fill: "none", stroke: "#000", "stroke-width": 0.5}, g);
 }
 // ---------- regions ----------
 // Colour-blind-safe region colours (Okabe-Ito); the same list in pygame_client.py and

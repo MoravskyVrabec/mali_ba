@@ -64,8 +64,8 @@ import urllib.request
 import pygame
 from websockets.sync.client import connect
 
-from mali_ba.config import (HEX_SIZE, PLAYER_COLOR_DICT, PlayerColor, WHITE, BLACK,
-                            LIGHT_GRAY, DARK_GRAY, GRAY, YELLOW)
+from mali_ba.config import (HEX_SIZE, MEEPLE_COLOR_DICT, MeepleColor, PLAYER_COLOR_DICT, PlayerColor,
+                            WHITE, BLACK, LIGHT_GRAY, DARK_GRAY, GRAY, YELLOW)
 from mali_ba.classes.classes_other import City, HexCoord, TradePostType
 from mali_ba.classes.game_state import GameStateCache
 from mali_ba.ui import visualizer_drawing
@@ -624,6 +624,7 @@ class Client:
         self.draw_board(highlight, self.selected_hex or mancala_hex or choice_hex)
         if self.show_routes:
             self.draw_board_route_markers()
+        self.draw_hand()
         self.draw_toolbar()
         if self.show_regions and self.region_of:
             self.draw_region_legend()
@@ -742,11 +743,11 @@ class Client:
                 pygame.draw.polygon(self.screen, BLACK, pts, 1)
 
     def draw_city_names(self, faded):
-        size = max(8, int(self.font_sizes["small_font"] * self.zoom * 0.7))
+        # Plain (not bold), and smaller than before 2026-12-26 (0.7 of the small font).
+        size = max(8, int(self.font_sizes["small_font"] * self.zoom * 0.55))
         font = self.city_fonts.get(size)
         if font is None:
             font = self.city_fonts[size] = pygame.font.Font(None, size)
-            font.set_bold(True)
         ink = (60, 55, 50) if faded else (20, 18, 15)
         for city in self.cache.cities:
             if city.location not in self.cache.valid_hexes:
@@ -867,6 +868,50 @@ class Client:
     # and middle y (upper left: this client draws tokens lower left and posts lower
     # right), a marker's half-size, the distance between markers, markers per column.
     MARK = {"x": -0.62, "y": -0.15, "size": 0.13, "step": 0.29, "per_col": 3}
+
+    def draw_hand(self):
+        """During a mancala move: the meeples still to drop, in a box beside the mancala's
+        hex, next to drop first (the engine drops the last one in hand first), with the
+        count. Shown to everyone watching."""
+        v = self.view
+        if not v or "MANCALA" not in v["phase"]:
+            return
+        mid = v["board"].get("midTurnState") or {}
+        hand, at = mid.get("meeplesInHand") or [], mid.get("mancalaHex")
+        if not hand or not at:
+            return
+        try:
+            h = HexCoord(*(int(p) for p in at.strip("()").split(",")))
+        except ValueError:
+            return
+        size = HEX_SIZE / 2.0 * self.zoom
+        cx, cy = self.hex_to_pixel(h)
+        r = max(4, round(size * 0.11))
+        per_row = 8
+        order = list(reversed(hand))
+        label = f"{len(hand)} to drop"
+        tw = self.small.size(label)[0]
+        rows = (len(order) + per_row - 1) // per_row
+        w = max(tw, min(len(order), per_row) * (2 * r + 3)) + 12
+        hgt = 6 + self.small.get_linesize() + rows * (2 * r + 3) + 4
+        board = self.board_rect()
+        x = round(cx + size * 0.95)
+        if x + w > board.right - 4:
+            x = round(cx - size * 0.95) - w            # no room on the right: the left side
+        y = max(board.y + 40, round(cy - size * 0.95))
+        box = pygame.Rect(x, y, w, hgt)
+        pygame.draw.rect(self.screen, WHITE, box, border_radius=6)
+        pygame.draw.rect(self.screen, BLACK, box, 1, border_radius=6)
+        self.text(label, x + 6, y + 4, self.small)
+        top = y + 4 + self.small.get_linesize() + r
+        for i, mc in enumerate(order):
+            px = x + 6 + r + (i % per_row) * (2 * r + 3)
+            py = top + (i // per_row) * (2 * r + 3)
+            col = MEEPLE_COLOR_DICT.get(MeepleColor(mc), GRAY) if -1 < mc < 10 else GRAY
+            pygame.draw.circle(self.screen, col, (px, py), r)
+            pygame.draw.circle(self.screen, BLACK, (px, py), r, 1)
+        if order:                                      # ring the next one to drop
+            pygame.draw.circle(self.screen, BLACK, (x + 6 + r, top), r + 2, 1)
 
     def draw_board_route_markers(self):
         """At each center, a small stack with every active route through it: each

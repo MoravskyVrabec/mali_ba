@@ -47,3 +47,17 @@ for the player count) and "Program Bot".
   name in the player list, while development goes on.
 - A model chosen by name (pygame `--new D039@100`) keeps the model's name.
 - The session's seats have `detail` for this.
+
+### Meeples left to drop during a mancala move (2026-12-26)
+While a mancala move is in progress, a box beside the mancala's hex shows "*n* to
+drop" with the meeples still in hand. They are drawn in the order they will be
+dropped, and the next one is ringed (the engine drops the last meeple picked up
+first). Everyone watching sees it.
+
+- Pygame: `draw_hand`.
+- Web 2D view: `drawHand`. The 3D view already carries the meeples on the pointer.
+
+### Pygame city names (2026-12-26)
+City names on the pygame board are smaller and no longer bold: 0.55 of the small
+font at the current zoom, down from 0.7 (`draw_city_names`). The web views are
+unchanged.
