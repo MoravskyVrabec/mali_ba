@@ -174,6 +174,101 @@ E. **Bots' input for the new rules.** Whether the networks need a route-shape or
    route-membership layer, and how the meeple-removal choice is encoded. Check when
    coding.
 
+## Findings: 0.8D bots playing under the 0.9E01 rules (26 December)
+
+40 games, D042 (trained on 0.8D) at 300 simulations in all three seats, seeds
+1000–1039, with the 0.9E01 settings. These show how the rules play with bots that
+don't know them. E-series bots may play differently, but the set ceiling (G1) comes
+from the settings, whoever plays. Rob's notes from watching AI-only games agreed on
+G1–G5 before he saw the numbers.
+
+G1. **Sets top out at 120, so they rarely decide the game.** Two full sets of 8 kinds
+    (60 + 60) is the most a player can score from sets. 78 of 120 players scored
+    exactly 120, all three players tied there in 19 of 40 games, and 105 of 120 held
+    more than 8 kinds. Sets are 46% of the score, but winners got only about 6 points
+    more from them than the others, and sets were the winner's biggest lead in only
+    6 games. Options: a higher `set_max_kinds`, a third scored set, or points for
+    goods past the cap.
+
+G2. **Seat 3 wins most games.** Wins by seat: 1: 4 (10%), 2: 13 (32%), 3: 23 (58%).
+    Games are short (median 174 decisions), so the starting goods by seat (0/1/2
+    common goods) and the finish-the-round end may count for more than they did in
+    0.8D.
+
+G3. **The player who ends the game usually wins:** 31 of 40. End reasons: rare goods
+    from 5 regions 21, Timbuktu–coast 19.
+
+G4. **Centers go in cities, and players reuse them.** 587 of 622 centers (94%) are
+    in one of the 15 cities, and 1,074 of 1,111 route stops (97%) are cities. 62% of
+    the centers on a player's routes at the end are on two or more of that player's
+    routes (101 on three, 9 on four).
+
+G5. **Most players stop at three routes or fewer.** At the end 85 of 120 players had
+    3 or fewer active routes and 35 (29%) had the maximum of 4. 42 players declared
+    4 or more routes over the game; 62 of 389 declarations replaced or extended a
+    route. Routes are short: 3 centers 68%, 4 30%, 5 or 6 only 8 routes. The first
+    route came at a median 76% of the way through the game.
+
+G6. **The traders rule drains the board.** 46% of the meeples were gone at the end
+    (246 to 132). Meeples were removed by mancala moves with their posts 57%, upgrades
+    26%, routes 17%. Too few meeples: 17% of routes and 4% of upgrades paid a
+    shortfall (2.5 goods on average for a short route).
+
+G7. **Where the scores came from:** sets 46%, posts and centers 20%, region control
+    16%, regions crossed 14%, longest route 4%. Region control and regions crossed
+    were the winner's biggest lead over the runner-up in 24 of 40 games. Median margin
+    16 points; 13 games were won by less than 10.
+
+### The same bots under the 0.8D rules (26 December)
+
+The same 40 seeds, D042 at 300 simulations, with the ini's 0.8D values (38 games
+finished when this was written). The starting goods by seat (0/1/2) are the same in
+both, so the differences come from the other 0.9E01 changes.
+
+| | 0.8D | 0.9E01 |
+|---|---|---|
+| Wins by seat 1 / 2 / 3 | 26% / 39% / 34% | 10% / 32% / 58% |
+| Ended by rare goods / Timbuktu–coast | 19 / 19 | 21 / 19 |
+| The player who ended the game won | 87% | 78% |
+| Decisions per game (median) | 170 | 174 |
+| Winning margin (median) | 39 points | 16 points |
+| Games won by less than 10 points | 5 of 38 | 13 of 40 |
+| Share of the score from sets | 68% | 46% |
+| Set points per player (median; spread in a game) | 234 (spread 63) | 120, the cap (spread 14) |
+| Sets were the winner's biggest lead | 22 of 38 | 6 of 40 |
+| Meeples gone at the end | 10% | 46% |
+| Active routes per player at the end (mean; most) | 3.6; 12 | 2.7; 4 |
+| Route lengths 3 / 4 / 5+ centers | 56% / 40% / 4% | 68% / 30% / 2% |
+| Centers in cities | 93% | 94% |
+| Centers on 2 or more of the owner's routes | 76% | 62% |
+| Rare goods held at the end per player | 21.7 | 10.2 |
+
+H1. **The seat-3 lead is new in 0.9E01.** Under 0.8D the seats are close to even.
+    The likeliest cause is `end_game_finish_round = true`: when the end is triggered,
+    play goes on to the end of the round, so seat 3 always moves last. D042 never
+    trained with that rule, so E-series bots may handle it better. Check it again
+    with E bots; if it stays, try the 0.8D end, or a different finish.
+
+H2. **Sets swung from too much to too little.** Under 0.8D sets are two thirds of
+    the score and decide most games (22 of 38, with set points up to 1,256). Under
+    0.9E01 the cap of 120 flattens them. Something in between may be right: a cap
+    above 8 kinds, or a third set.
+
+H3. **0.9E01 games are closer** (median margin 16 against 39 points) but no longer
+    than 0.8D games (about 170 decisions in both).
+
+H4. **Centers in cities is not a 0.9E01 effect.** It is 93–94% under both rules, so
+    it comes from the board (cities pay more) and not the new rules. Reusing centers
+    across routes is less common under 0.9E01 because of the 4-route cap.
+
+H5. **The 4-route cap bites.** Under 0.8D, 30 of 114 players ended with more than 4
+    routes (one with 12). Under 0.9E01 routes are also shorter, despite the cap of 6
+    centers, since a longer route costs more meeples.
+
+H6. **The traders rule drains the board about 4.5 times as fast** (46% against 10%),
+    and players end with half the rare goods (10.2 against 21.7), partly from paying
+    shortfalls.
+
 ## Order of work
 
 1. Write the 0.9E01 rules document. Draft done 26 December:
@@ -202,3 +297,9 @@ E. **Bots' input for the new rules.** Whether the networks need a route-shape or
 4. Play test games with the 0.9E01 ini in both clients.
 5. Commit, tag `rules-0.9E01`, start E-series training: from scratch or from
    heuristic pretraining (to decide then), since D checkpoints won't play the E rules.
+   Decided 26 December: E001 starts from fresh weights with the trainer's
+   `--bootstrap_episodes` (heuristic games), a new buffer file, and the 0.9E01 values
+   now in `mali_ba.ini` (`rules_version = 0.9E01`). `mcts_buffer_fraction` went from
+   1.00 to 0.80: at 1.00 the bootstrap pool holds one position, so bootstrap games were
+   thrown away. The input planes are unchanged for E001 (no route-count or
+   end-triggered plane yet; open question E).

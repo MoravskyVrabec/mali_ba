@@ -5,7 +5,7 @@ Run (from the open_spiel tree, mali_ba env):
         python -m mali_ba.play.server --host 0.0.0.0 --port 8765
 
 Protocol: docs/design/GAME_SERVER_PROTOCOL.md (version PROTOCOL below). In short:
-  GET  /api/info                      protocol version, server settings
+  GET  /api/info                      protocol version, server name and settings
   GET  /api/board                     the fixed board: hexes, cities, colour names
   GET  /api/models                    network bots that can fill a seat
   GET  /api/card/{good}?size=256      a goods card image (JPEG)
@@ -25,8 +25,10 @@ import concurrent.futures
 import glob
 import hashlib
 import io
+import itertools
 import json
 import os
+import random
 import re
 import secrets
 import time
@@ -50,11 +52,46 @@ SETTINGS = {
     "config_file": os.path.join(MALI_BA_DIR, "mali_ba.ini"),
     "models_dir": MALI_BA_DIR,
     "max_sims": 1600,
+    "name": None,    # set by main() (--name, or one of SERVER_NAMES)
     "record_dir": None,
     # The mali_ba repo's assets/ (this file is play/ in open_spiel/python/games/mali_ba/
     # there; the open_spiel tree reaches it through a symlink, hence realpath).
     "cards_dir": os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), *[".."] * 5, "assets")),
 }
+# Server names (2026-12-26): without --name the server picks one of these at random.
+# Game ids are the name in capitals plus a 5-digit number counted up from 1 by this
+# server instance (DOG00001, DOG00002, ...), so a game id says which server it is on.
+SERVER_NAMES = [
+    "ace", "act", "add", "age", "ago", "aid", "aim", "air", "ale", "all", "and", "ant",
+    "ape", "arc", "arm", "art", "ash", "ask", "ate", "awe", "awl", "bad", "bag", "ban",
+    "bed", "dip", "dog", "dot", "dry", "ear", "eat", "egg", "elf", "elk", "end", "era",
+    "eye", "fan", "far", "fat", "fax", "fed", "fee", "few", "fig", "fin", "fit", "fix",
+    "fly", "fun", "jam", "jar", "jaw", "jet", "job", "jog", "joy", "jug", "key", "kid",
+    "kit", "lab", "lap", "law", "lay", "leg", "let", "lid", "lie", "lip", "lit", "log",
+    "lot", "low", "map", "red", "rib", "rid", "rig", "rim", "rip", "rob", "rod", "rot",
+    "row", "rub", "rug", "run", "rye", "sad", "sag", "sap", "sat", "saw", "say", "sea",
+    "see", "set", "sew", "she",
+]
+_game_numbers = itertools.count(1)
+
+
+def server_name():
+    """This server's name in capitals (picked at random if main() didn't set one, e.g.
+    when the app is imported for testing)."""
+    if not SETTINGS["name"]:
+        SETTINGS["name"] = random.choice(SERVER_NAMES)
+    return SETTINGS["name"].upper()
+
+
+def _new_game_id():
+    """The next unused game id on this server: <NAME><5 digits>, e.g. DOG00001."""
+    name = server_name()
+    while True:
+        gid = f"{name}{next(_game_numbers):05d}"
+        if gid not in GAMES:
+            return gid
+
+
 _bot_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="bot")
 _game_cache = {}
 
@@ -203,7 +240,8 @@ app = FastAPI(title="Mali-Ba game server")
 
 @app.get("/api/info")
 def info():
-    return {"protocol": PROTOCOL, "default_sims": DEFAULT_SIMS, "max_sims": SETTINGS["max_sims"],
+    return {"protocol": PROTOCOL, "server_name": server_name(),
+            "default_sims": DEFAULT_SIMS, "max_sims": SETTINGS["max_sims"],
             "num_seats": _game().num_players(), "min_players": player_limits()[0],
             "max_players": player_limits()[1], "config_file": os.path.basename(SETTINGS["config_file"]),
             "rules": SETTINGS.get("rules", {}), "client_version": client_version(),
@@ -345,7 +383,7 @@ async def create_game(req: CreateGame):
                                            game=_game(len(seats))))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    gid = secrets.token_urlsafe(6)
+    gid = _new_game_id()
     g = Game(gid, session, max(0.0, min(req.bot_delay, 10.0)))
     GAMES[gid] = g
     _kick_bots(g)
@@ -601,10 +639,16 @@ def main():
     ap.add_argument("--cards_dir", default=SETTINGS["cards_dir"],
                     help="the goods card images (Common (card images)/, Rare (card images)/)")
     ap.add_argument("--gpu", action="store_true", help="let TensorFlow use the GPU")
+    ap.add_argument("--name", default=None,
+                    help="this server's name (letters and digits), shown in the clients and used "
+                         "for game ids (<NAME>00001, ...); default: a random three-letter word")
     ap.add_argument("--rule", action="append", default=[], metavar="KEY=VALUE",
                     help="override an ini value for these games (repeatable); by default "
                          + ", ".join(f"{k}={v}" for k, v in PLAY_RULES.items()))
     args = ap.parse_args()
+    if args.name is not None and not re.fullmatch(r"[A-Za-z0-9]+", args.name):
+        ap.error(f"--name takes letters and digits only, got {args.name!r}")
+    SETTINGS["name"] = args.name or random.choice(SERVER_NAMES)
     rules = dict(PLAY_RULES)
     for r in args.rule:
         k, sep, v = r.partition("=")
@@ -625,7 +669,7 @@ def main():
     import pyspiel
     pyspiel.mali_ba.set_log_level(pyspiel.mali_ba.LogLevel.WARN)
     import uvicorn
-    print(f"Mali-Ba server on http://{args.host}:{args.port}  (protocol {PROTOCOL}, "
+    print(f"Mali-Ba server {server_name()} on http://{args.host}:{args.port}  (protocol {PROTOCOL}, "
           f"{len(list_models())} models in {SETTINGS['models_dir']})")
     print(f"rules from {args.config_file}, with " + ", ".join(f"{k} = {v}" for k, v in rules.items()))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")

@@ -192,7 +192,7 @@ svg text { pointer-events: none; }
 <body>
 
 <div id="lobby">
-  <h1>Mali-Ba</h1>
+  <h1>Mali-Ba <span id="srvname" class="small muted"></span></h1>
   <div class="card">
     <strong>New game</strong>
     <label style="margin-left:12px">Players <select id="nplayers" title="number of players"></select></label>
@@ -1604,7 +1604,8 @@ async function route() {
     for (let n = lo; n <= hi; n++) np.add(new Option(String(n), String(n), false, n === INFO.num_seats));
     np.onchange = () => setSeatCount(+np.value);
     setSeatCount(INFO.num_seats);
-    $("myname").value = store("mali_ba.name") || ""; } catch (e) { $("lobbymsg").textContent = "Cannot reach the server: " + e.message; } }
+    $("myname").value = store("mali_ba.name") || "";
+    if (INFO.server_name) { $("srvname").textContent = "server " + INFO.server_name; document.title = "Mali-Ba " + INFO.server_name; } } catch (e) { $("lobbymsg").textContent = "Cannot reach the server: " + e.message; } }
   if (m) { if (!G || G.gid !== m[1]) openGame(m[1]); }
   else showLobby();
 }

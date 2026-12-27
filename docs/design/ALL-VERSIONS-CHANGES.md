@@ -54,10 +54,27 @@ drop" with the meeples still in hand. They are drawn in the order they will be
 dropped, and the next one is ringed (the engine drops the last meeple picked up
 first). Everyone watching sees it.
 
-- Pygame: `draw_hand`.
-- Web 2D view: `drawHand`. The 3D view already carries the meeples on the pointer.
+- Pygame (`draw_hand`): in the sidebar instead, under "Click a highlighted hex" for
+  the player moving and under "Waiting for ..." for everyone else. One line: the
+  meeples, then "3 to drop, plus", a circle in the player's colour, and "player
+  token" (the token goes down at the end of the move). Meeples that don't fit go on
+  rows above the text. With no meeples left it reads "Still to place:" and the token.
+- Web 2D view (`drawHand`): beside the mancala's hex. The 3D view already carries the
+  meeples on the pointer.
 
 ### Pygame city names (2026-12-26)
 City names on the pygame board are smaller and no longer bold: 0.55 of the small
 font at the current zoom, down from 0.7 (`draw_city_names`). The web views are
 unchanged.
+
+### Server names and game ids (2026-12-26)
+Each game server has a name, and game ids are built from it.
+
+- `--name NAME` (letters and digits) names the server. Without it the server picks a
+  three-letter word at random from a list of 100 (`SERVER_NAMES` in `play/server.py`).
+- Game ids are the name in capitals plus a five-digit number that this server
+  instance counts up from 1: `DOG00001`, `DOG00002`, ... (they were random strings
+  like `URkJ6yb5`). A restarted server starts again from 00001.
+- `/api/info` has `server_name`. The web lobby shows "server DOG" by its heading and
+  the browser tab reads "Mali-Ba DOG". The pygame window title starts "Mali-Ba DOG".
+  The server prints its name when it starts.

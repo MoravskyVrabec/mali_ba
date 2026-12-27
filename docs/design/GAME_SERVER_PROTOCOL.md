@@ -63,10 +63,15 @@ All bodies are JSON. Errors return a 4xx status with `{"detail": "..."}`.
 
 `GET /api/info` returns:
 ```json
-{"protocol": 2, "default_sims": 300, "max_sims": 1600, "num_seats": 3,
+{"protocol": 2, "server_name": "DOG", "default_sims": 300, "max_sims": 1600, "num_seats": 3,
  "min_players": 2, "max_players": 3, "config_file": "play_mali_ba.ini", "rules": {"block_consecutive_income": "false"},
  "client_version": "7d65d11413ed", "ai_bots": {"3": {"model": "D042", "sims": 300}}}
 ```
+
+`server_name` is the server's name in capitals: `--name`, or a three-letter word the
+server picks at random from `SERVER_NAMES` in `server.py` when it starts. Game ids are
+that name plus a five-digit number the server counts up from 1 (`DOG00001`,
+`DOG00002`, ...). A restarted server starts counting again, and may pick another name.
 
 `num_seats` is the ini's `NumPlayers`: the default player count, and the count the
 network bots were trained for. A game may have `min_players` (2) to `max_players` (the
@@ -157,7 +162,7 @@ isn't loaded yet takes a few seconds.
 
 `GET /api/games` lists the games, newest first:
 ```json
-[{"game_id": "URkJ6yb5", "created": 1792371000.1, "seed": 7,
+[{"game_id": "DOG00001", "created": 1792371000.1, "seed": 7,
   "seats": [{"seat": 0, "type": "human", "name": "Rob", "claimed": false}, ...],
   "current_seat": 0, "moves": 12, "over": false, "watchers": 1}]
 ```

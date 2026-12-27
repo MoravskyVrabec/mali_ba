@@ -624,7 +624,6 @@ class Client:
         self.draw_board(highlight, self.selected_hex or mancala_hex or choice_hex)
         if self.show_routes:
             self.draw_board_route_markers()
-        self.draw_hand()
         self.draw_toolbar()
         if self.show_regions and self.region_of:
             self.draw_region_legend()
@@ -869,49 +868,62 @@ class Client:
     # right), a marker's half-size, the distance between markers, markers per column.
     MARK = {"x": -0.62, "y": -0.15, "size": 0.13, "step": 0.29, "per_col": 3}
 
-    def draw_hand(self):
-        """During a mancala move: the meeples still to drop, in a box beside the mancala's
-        hex, next to drop first (the engine drops the last one in hand first), with the
-        count. Shown to everyone watching."""
+    def draw_hand(self, x, y, maxw):
+        """During a mancala move: what the player still carries, in a box in the sidebar
+        at x, y (at most maxw wide; returns the y below it): the meeples still to drop
+        (next to drop first and ringed; the engine drops the last one in hand first),
+        then the player token, which goes down at the end of the move: "(meeples) 3 to
+        drop, plus (token) player token". Meeples that don't fit on that line go on rows
+        above it. (The web views show it beside the mancala's hex.)"""
         v = self.view
-        if not v or "MANCALA" not in v["phase"]:
-            return
+        if not v or "MANCALA" not in v["phase"] or v.get("result"):
+            return y
         mid = v["board"].get("midTurnState") or {}
-        hand, at = mid.get("meeplesInHand") or [], mid.get("mancalaHex")
-        if not hand or not at:
-            return
-        try:
-            h = HexCoord(*(int(p) for p in at.strip("()").split(",")))
-        except ValueError:
-            return
-        size = HEX_SIZE / 2.0 * self.zoom
-        cx, cy = self.hex_to_pixel(h)
-        r = max(4, round(size * 0.11))
-        per_row = 8
-        order = list(reversed(hand))
-        label = f"{len(hand)} to drop"
-        tw = self.small.size(label)[0]
-        rows = (len(order) + per_row - 1) // per_row
-        w = max(tw, min(len(order), per_row) * (2 * r + 3)) + 12
-        hgt = 6 + self.small.get_linesize() + rows * (2 * r + 3) + 4
-        board = self.board_rect()
-        x = round(cx + size * 0.95)
-        if x + w > board.right - 4:
-            x = round(cx - size * 0.95) - w            # no room on the right: the left side
-        y = max(board.y + 40, round(cy - size * 0.95))
-        box = pygame.Rect(x, y, w, hgt)
+        if not mid.get("mancalaHex"):
+            return y
+        order = list(reversed(mid.get("meeplesInHand") or []))
+        seat = v["current_seat"]
+        token = PLAYER_COLOR_DICT.get(PlayerColor.from_int(seat), GRAY) if seat is not None else GRAY
+        r, tr, gap, pad = 7, 9, 3, 8
+        f = self.font
+        before = f" {len(order)} to drop, plus " if order else "Still to place: "
+        after = " player token"
+        text_w = f.size(before)[0] + 2 * tr + f.size(after)[0]
+        dots_w = len(order) * (2 * r + gap)
+        inline = pad + dots_w + text_w + pad <= maxw
+        per_row = max(1, (maxw - 2 * pad) // (2 * r + gap))
+        dot_rows = 0 if inline else (len(order) + per_row - 1) // per_row
+        line_h = 2 * tr + 4
+        w = maxw if not inline else pad + dots_w + text_w + pad
+        box = pygame.Rect(x, y + 4, w, 2 * pad - 4 + dot_rows * (2 * r + gap + 2) + line_h)
         pygame.draw.rect(self.screen, WHITE, box, border_radius=6)
         pygame.draw.rect(self.screen, BLACK, box, 1, border_radius=6)
-        self.text(label, x + 6, y + 4, self.small)
-        top = y + 4 + self.small.get_linesize() + r
-        for i, mc in enumerate(order):
-            px = x + 6 + r + (i % per_row) * (2 * r + 3)
-            py = top + (i // per_row) * (2 * r + 3)
+
+        def dot(i, mc, px, py):
             col = MEEPLE_COLOR_DICT.get(MeepleColor(mc), GRAY) if -1 < mc < 10 else GRAY
-            pygame.draw.circle(self.screen, col, (px, py), r)
-            pygame.draw.circle(self.screen, BLACK, (px, py), r, 1)
-        if order:                                      # ring the next one to drop
-            pygame.draw.circle(self.screen, BLACK, (x + 6 + r, top), r + 2, 1)
+            pygame.draw.circle(self.screen, col, (px + r, py), r)
+            pygame.draw.circle(self.screen, BLACK, (px + r, py), r, 1)
+            if i == 0:                                  # the next one to drop
+                pygame.draw.circle(self.screen, BLACK, (px + r, py), r + 3, 1)
+        cx, cy = box.x + pad, box.y + pad - 2
+        if not inline:
+            for i, mc in enumerate(order):
+                dot(i, mc, cx + (i % per_row) * (2 * r + gap), cy + r + 1 + (i // per_row) * (2 * r + gap + 2))
+            cy += dot_rows * (2 * r + gap + 2)
+        cy += line_h // 2
+        if inline:
+            for i, mc in enumerate(order):
+                dot(i, mc, cx, cy)
+                cx += 2 * r + gap
+        elif order:
+            before = before.lstrip()
+        ty = cy - f.get_linesize() // 2 + 1
+        self.text(before, cx, ty, f)
+        cx += f.size(before)[0]
+        pygame.draw.circle(self.screen, token, (cx + tr, cy), tr)
+        pygame.draw.circle(self.screen, BLACK, (cx + tr, cy), tr, 1)
+        self.text(after, cx + 2 * tr, ty, f)
+        return box.bottom + 4
 
     def draw_board_route_markers(self):
         """At each center, a small stack with every active route through it: each
@@ -1081,6 +1093,7 @@ class Client:
                                "label": "Open route chooser"}] + listed
             elif hex_moves:
                 y = self.text("Click a highlighted hex" + (" or:" if listed else ""), x, y, self.font)
+                y = self.draw_hand(x, y, mw)
             else:
                 y = self.text("Your move:", x, y, self.font)
             # The list scrolls (mouse wheel over the sidebar): a route choice can offer dozens.
@@ -1112,6 +1125,7 @@ class Client:
                 done = turn and turn["complete"]
                 y = self.text(f"Waiting for {self.seat_name(cur)}" +
                               (" to complete the turn..." if done else "..."), x, y, self.font, DARK_GRAY)
+                y = self.draw_hand(x, y, mw)
 
         # Hovered hex: its city, if any.
         if self.hover:
@@ -2249,7 +2263,7 @@ def main():
     else:
         gid = args.watch
     while True:
-        title = f"Mali-Ba — {'watching' if not tokens else 'seat ' + ','.join(map(str, tokens))} — {gid}"
+        title = f"Mali-Ba {info.get('server_name', '')} — {'watching' if not tokens else 'seat ' + ','.join(map(str, tokens))} — {gid}"
         if Client(srv, gid, tokens, board_cfg, title, can_new=bool(args.new)).run() != "new":
             break
         gid, tokens = new_game(None)        # New game: same seats, a fresh random seed

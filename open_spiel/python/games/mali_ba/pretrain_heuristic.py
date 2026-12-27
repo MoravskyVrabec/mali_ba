@@ -228,6 +228,37 @@ def cfg_key(args, cfg):
                 obs_shape=cfg['obs_shape'])
 
 
+def to_mover_relative(data, cfg):
+    """Puts the positions in the trainer's mover-relative frame (ini mover_relative_obs,
+    training_utils.MoverRelative), in place: the player to move becomes slot 0, the
+    next player slot 1, and so on. Observations, value targets (T) and the winner (W)
+    are rotated; policy targets need nothing, since actions don't depend on the seat.
+    The saved shards stay in absolute seats, so one dataset serves both frames.
+
+    Added 2026-12-26: this tool predates mover-relative training (2026-10-15), and
+    every network since D029 is trained and searched in that frame, so a checkpoint
+    pretrained on absolute seats would start E001 in the wrong frame."""
+    from training_utils import MoverRelative
+    n = cfg['num_players']
+    mr = MoverRelative(cfg['obs_shape'][0], n)
+    X = data['X']
+    movers = np.empty(len(X), np.int64)
+    step = 4096
+    for a in range(0, len(X), step):
+        b = min(a + step, len(X))
+        m = mr.movers(X[a:b])
+        movers[a:b] = m
+        X[a:b] = mr.obs_batch(X[a:b], m).astype(X.dtype)
+    T = data['T']
+    for m in range(1, n):
+        idx = np.where(movers == m)[0]
+        if len(idx):
+            T[idx] = T[idx][:, [(k + m) % n for k in range(n)]]
+    data['W'] = ((data['W'].astype(np.int64) - movers) % n).astype(data['W'].dtype)
+    say(f"Mover-relative frame: positions by player to move "
+        f"{np.bincount(movers, minlength=n).tolist()}.")
+
+
 def load_data(args, cfg):
     meta_path = os.path.join(args.data_dir, "meta.json")
     shards = sorted(glob.glob(os.path.join(args.data_dir, "shard_*.npz")))
@@ -279,6 +310,8 @@ def load_data(args, cfg):
     win_w = 1.0
     if args.win_weighting == 'natural' and o['stored_win'] and stored > 0:
         win_w = (args.win_keep_every / args.keep_every) * natural / stored
+    if cfg.get('mover_relative'):
+        to_mover_relative(data, cfg)
     data['V'] = np.where(data['Y'], win_w, 1.0).astype(np.float32)
     data['V'] /= data['V'].mean()
     n_games = len(np.unique(data['G']))
@@ -385,6 +418,10 @@ def main():
                          "or the --eval_buffer MCTS games. auto = mcts when --eval_buffer is given. "
                          "Selecting on the MCTS games makes their reported winner rate a few points "
                          "optimistic, since they are then also the selection set.")
+    ap.add_argument('--frame', choices=('ini', 'mover_relative', 'absolute'), default='ini',
+                    help="Observation frame to train in. ini = the ini's mover_relative_obs, "
+                         "which is what train_mali_ba.py will use. With mover_relative, an "
+                         "--eval_buffer must come from a mover-relative run (D029 or later).")
     ap.add_argument('--fresh_value', action='store_true',
                     help="With --init_from: load only the policy and start the value head from "
                          "random weights")
@@ -410,6 +447,13 @@ def main():
     batch_size = args.batch_size or ini_get('batch_size', 128, int)
     lr = args.learning_rate or ini_get('learning_rate', 0.0002, float)
 
+    # The trainer's observation frame (ini mover_relative_obs); --frame overrides it.
+    try:
+        ini_rel = ini.getboolean('MLTraining', 'mover_relative_obs')
+    except (configparser.NoSectionError, configparser.NoOptionError, ValueError):
+        ini_rel = False
+    mover_relative = ini_rel if args.frame == 'ini' else (args.frame == 'mover_relative')
+
     import pyspiel
     game_params = {"config_file": args.config_file, "player_types": "ai,ai,ai"}
     game = pyspiel.load_game("mali_ba", game_params)
@@ -417,9 +461,11 @@ def main():
     cfg = dict(game_params=game_params, gamma=gamma, seed=args.seed, keep_every=args.keep_every,
                win_keep_every=args.win_keep_every,
                random_move_prob=args.random_move_prob, data_dir=args.data_dir,
-               obs_shape=obs_shape, num_players=game.num_players())
+               obs_shape=obs_shape, num_players=game.num_players(),
+               mover_relative=mover_relative)
     say(f"Observation {obs_shape}, {game.num_distinct_actions()} actions, gamma {gamma}, "
-        f"batch {batch_size}, learning rate {lr}")
+        f"batch {batch_size}, learning rate {lr}, "
+        f"{'mover-relative' if mover_relative else 'absolute-seat'} frame")
 
     data = load_data(args, cfg)
     games = np.unique(data['G'])
