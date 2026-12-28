@@ -500,6 +500,15 @@ def _player_cols(n):
             '  won by' + ''.join(f' {f"P{p}":>5}' for p in range(n)))
 
 
+# Width of the "Win reason" column; the reasons are shown without the engine's
+# trailing " end-game condition" (see _short_reason).
+REASON_W = 28
+
+
+def _short_reason(reason):
+    return reason.replace(' end-game condition', '')
+
+
 def _player_rule(n):
     return '  ' + '─' * (8 + 6 * n) + '  ' + '─' * (6 + 6 * n)
 
@@ -1069,15 +1078,15 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
             total_b_wins = len(b_wins)
 
             print()
-            print(f'  {"Win reason":<42}  {"count":>5}  {"pct":>5}  {"avg len":>7}{player_cols_b}')
-            print(f'  {"─"*42}  {"─"*5}  {"─"*5}  {"─"*7}' + _player_rule(n_players_b))
+            print(f'  {"Win reason":<{REASON_W}}  {"count":>5}  {"pct":>5}  {"avg len":>7}{player_cols_b}')
+            print(f'  {"─"*REASON_W}  {"─"*5}  {"─"*5}  {"─"*7}' + _player_rule(n_players_b))
             for reason, count in b_reason_counts.most_common():
                 lengths = b_reason_lengths[reason]
                 avg_len = sum(lengths) / len(lengths)
                 w_pct = pct(count, total_b_wins)
                 p_cols = _player_counts(b_reason_player_triggers[reason],
                                         b_reason_player_wins[reason], n_players_b)
-                print(f'  {reason:<42}  {count:5d}  {w_pct:>5}  {avg_len:7.0f}{p_cols}')
+                print(f'  {_short_reason(reason):<{REASON_W}}  {count:5d}  {w_pct:>5}  {avg_len:7.0f}{p_cols}')
 
         b_win_lengths = [g['moves'] for g in b_wins]
         b_max_lengths = [g['moves'] for g in bootstrap_games]
@@ -1152,9 +1161,9 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
         player_cols = _player_cols(n_players)
 
         print()
-        print(f'  {"Win reason":<42}  {"count":>5}  {"pct":>5}  {"avg len":>7}  '
+        print(f'  {"Win reason":<{REASON_W}}  {"count":>5}  {"pct":>5}  {"avg len":>7}  '
               f'{"early→late":>11}{player_cols}')
-        print(f'  {"─"*42}  {"─"*5}  {"─"*5}  {"─"*7}  {"─"*11}' +
+        print(f'  {"─"*REASON_W}  {"─"*5}  {"─"*5}  {"─"*7}  {"─"*11}' +
               _player_rule(n_players))
         total_wins = len(wins)
         for reason, count in reason_counts.most_common():
@@ -1166,7 +1175,7 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
             trend = f'{e:4d} → {l:4d}'
             p_cols = _player_counts(reason_player_triggers[reason],
                                     reason_player_wins[reason], n_players)
-            print(f'  {reason:<42}  {count:5d}  {w_pct:>5}  {avg_len:7.0f}  {trend:>11}{p_cols}')
+            print(f'  {_short_reason(reason):<{REASON_W}}  {count:5d}  {w_pct:>5}  {avg_len:7.0f}  {trend:>11}{p_cols}')
 
     win_lengths = [g['moves'] for g in wins]
     if win_lengths:
