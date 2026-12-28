@@ -136,12 +136,13 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
   <p class="sub">Continues <a href="HANDOFF-20261225.html">the 25 December handoff</a>. Written for the agent who picks this up in a new chat. Today rules 0.9E01 went from a draft to working code in the engine and both clients. The ini now plays 0.9E01. A 40-game AI study compared 0.9E01 with 0.8D. The first E-series training runs started: E001-001 was indecisive, and E001-002 is running now. <strong>The roadmap</strong> is <a href="../design/ROADMAP-0.9E01.md"><code>docs/design/ROADMAP-0.9E01.md</code></a>; read it after this page.</p>
 
   <div class="status">
-    <h3>Where things stand (26 December, about 20:10)</h3>
+    <h3>Where things stand (27 December, about 13:00)</h3>
     <ul>
-      <li><strong>Training run E001-002 is running</strong> on the desktop, in Rob's own terminal. The laptop's remote workers started at about 20:00, but their games never finished: the worker's 20-minute watchdog restarted it before any game could end (see 3.4). Rob is leaving the desktop running overnight at guidance 0.2. The log is <code>open_spiel/train_runE001-002.log</code>. See <a href="#train">section 3</a>.</li>
-      <li><strong>Everything is committed and pushed</strong>, up to <code>62e2753</code> (the remote watchdog fix, this handoff and the AI study tools). No <code>rules-0.9E01</code> tag yet.</li>
+      <li><strong>E001-004 finished</strong> (10,000 self-play games overnight, desktop only, guidance 0.2, 400-move cap). <strong>The natural-win rate rose from 12% to 24%</strong> across the run (<a href="#e004">3.4</a>). Weights: <code>mali_ba_agent_vE001-004.*</code>. Log: <code>open_spiel/train_runE001-004.log</code>. <strong>Nothing is running now.</strong> The next run, E001-005, decays guidance 0.2 → 0.1 (command in <a href="#cmds">section 7</a>).</li>
+      <li><strong>The laptop is off.</strong> Rsync the code to it before starting it again (its copy predates <code>b3622ee</code>).</li>
+      <li><strong><code>max_play_moves</code> is back to 500</strong> (27 December). E001-004 ran at 400; see 3.4.1. Everything is committed and pushed. No <code>rules-0.9E01</code> tag yet.</li>
       <li><strong>Roadmap:</strong> steps 1–3 are done (rules document, engine switches, clients). Rob is doing step 4, play-testing. Step 5, training, has started.</li>
-      <li><strong>First jobs for the next session:</strong> check how E001-002 is doing (<a href="#watch">3.4</a>). Rob plans to switch to a decaying heuristic guidance once self-play wins hold up. Check that the laptop's games now arrive (3.4). Then pick up the open questions in <a href="#next">section 6</a>.</li>
+      <li><strong>First jobs for the next session:</strong> if E001-005 is running, check its win rate as guidance decays (<a href="#watch">3.5</a>). Look into the two drifting curves in 3.4.1 (policy gap, value-head optimism). If the laptop is up, check that its games arrive. Then pick up the open questions in <a href="#next">section 6</a>.</li>
     </ul>
   </div>
 
@@ -228,7 +229,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
     <li>The trainer keeps <strong>only bootstrap games that end in a win</strong> (a filter marked "TEMPORARY" in <code>train_mali_ba.py</code>, around line 2412).</li>
     <li>Saved buffers are checked against the input size and the observation frame, <em>not</em> the rules version. Never load a D-series buffer into an E run: its value targets come from 0.8D games.</li>
   </ul>
-  <h3>3.3 E001-002 <span class="tag good">running</span></h3>
+  <h3>3.3 E001-002 <span class="tag good">done</span></h3>
   <p>Started 19:57 from E001-001's weights and the E001 buffer (bootstrap 20,000 positions restored). Rob changed some settings himself; the startup printout shows:</p>
   <dl class="kv">
     <dt>Episodes</dt><dd>10,000 (<code>--num_episodes</code>), <code>--bootstrap_episodes 0</code></dd>
@@ -244,16 +245,52 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
   <p><strong>Change for E001-003 (decided 21:20):</strong> <code>near_win_pool_fraction</code> 0.05 → 0.02 in the ini, uncommitted at the time of writing. At the 20:52 pool sizes this moves the self-play batch shares (near-win / other timeouts / rare goods / Timbuktu) from 39 / 30 / 28 / 2% to 20 / 40 / 38 / 2%. The timeout pool grows from 4,000 to 6,400; on restore the near-win pool is cut to its 1,600 most recent positions (a warning in the log). E001-003 loads E001-002's weights, keeps guidance 0.2 and the same buffer, and logs to <code>train_runE001-003.log</code>.</p>
   <p><strong>Overnight plan (Rob):</strong> run E001-003 overnight at guidance 0.2, to fill the buffer and see whether the win rate holds. In the morning, run analyze_log and look at the win-rate trend, the pool fill and the batch shares ("batch shares to/nw/rg/tb" on the trainer's buffer lines). If wins hold up, the next run uses decaying guidance (3.3).</p>
   <p><strong>Rob's plan:</strong> once self-play wins hold up at a decent rate, switch to heuristic guidance that decays to 0 (for example <code>--heuristic_guidance_weight 0.2 --heuristic_guidance_weight_final 0.0</code>, with the decay over MCTS games 2000–5000 from the ini). That means a restart as E001-003, loading E001-002's weights and the same buffer.</p>
-  <h3 id="watch">3.4 What to watch</h3>
+  <h3 id="e004">3.4 E001-003 and E001-004 <span class="tag good">done; wins rising</span></h3>
+  <p><strong>E001-003</strong> ran from 22:00 to 22:20 on 26 December only (near-win pool 0.02, 500-move cap). Rob stopped it and restarted as <strong>E001-004</strong> at 22:22 with <code>max_play_moves</code> 500 → 400 in the ini, to spend less compute on timeout games (his edit; never committed, and set back to 500 on 27 December, see 3.4.1). E001-004 loaded E001-003's weights and the E001 buffer. Settings otherwise as E001-002: guidance 0.2 → 0.2, LR 0.0002, <code>--bootstrap_episodes 0</code>, sims 100 / 300 / 600. It finished 27 December 12:48 after 14.4 hours: 10,000 games, all from the desktop (the laptop was off), about 690 games an hour.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Games</th><th class="n">Natural wins</th><th class="n">Timbuktu wins</th></tr>
+    <tr><td>1–1000</td><td class="n">11.9%</td><td class="n">26</td></tr>
+    <tr><td>1001–2000</td><td class="n">11.8%</td><td class="n">24</td></tr>
+    <tr><td>2001–3000</td><td class="n">13.5%</td><td class="n">39</td></tr>
+    <tr><td>3001–4000</td><td class="n">13.6%</td><td class="n">38</td></tr>
+    <tr><td>4001–5000</td><td class="n">16.3%</td><td class="n">35</td></tr>
+    <tr><td>5001–6000</td><td class="n">16.7%</td><td class="n">36</td></tr>
+    <tr><td>6001–7000</td><td class="n">19.9%</td><td class="n">39</td></tr>
+    <tr><td>7001–8000</td><td class="n">19.6%</td><td class="n">39</td></tr>
+    <tr><td>8001–9000</td><td class="n">17.0%</td><td class="n">38</td></tr>
+    <tr><td>9001–10000</td><td class="n"><strong>24.0%</strong></td><td class="n">48</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Overall:</strong> 1,643 natural wins in 9,977 finished games (16.5%): rare goods 78%, Timbuktu–coast 22%. Win length median 306 moves (p25 257, p75 354), drifting down slightly (316 → 298). The analyzer's 15-game rolling windows are too noisy to read; bucket by 1000 games from the FINISHED lines (as above).</li>
+    <li><strong>Seat skew has appeared.</strong> Natural wins by seat 396 / 524 / 723 (24 / 32 / 44%); Timbuktu wins 43 / 97 / 222. Including timeout leaders: 29.6 / 33.2 / 35.0%. In E001-002's first hour the seats were even. This matches the AI study's late-seat lead (G1/H1, <a href="#next">section 6</a>); seat 0 is now the weak seat.</li>
+    <li><strong>Buffer at the end:</strong> 46,961 of 100,000 positions. Bootstrap 20,000 (full), timeouts 6,400 (full), near-win 1,600 (full), rare-goods wins 15,525 of 44,000 (was 3,656 at the start), Timbuktu wins 3,436 of 28,000 (was 299). Batch shares to / nw / rg / tb went from 0.45 / 0.16 / 0.36 / 0.03 at the start to <strong>0.24 / 0.06 / 0.58 / 0.13</strong> at the end.</li>
+    <li><strong>Improving:</strong> search targets got more decisive (target entropy 1.52 → 1.40); the route head's error fell steadily (MSE ratio to always-mean 0.41 → 0.30); value top-pick 45% → 47%. Loss flat (2.04 → 1.96), as expected.</li>
+    <li><strong>Training cadence:</strong> 6,079 gradient steps (421 an hour), timer-bound, each position trained on about 6.5 times.</li>
+  </ul>
+  <h3>3.4.1 Two curves that went the wrong way (Rob asked, 27 December)</h3>
+  <p>In the first chart window after analyze_log (four panels), two curves moved the wrong way. Both are explained mostly by the change in the buffer mix above, not by the network getting worse. Neither is a reason to stop E001-005, but watch both.</p>
+  <ol>
+    <li><strong>Policy gap 0.146 → 0.160.</strong> Gap = the policy's cross-entropy minus the search target's entropy. Both fell: CE 1.669 → 1.556 and target entropy 1.523 → 1.396. The targets sharpened faster than the network followed. Almost all of the rise came in the first 2,000 steps (0.146 → 0.165), while the batch mix shifted from timeouts to wins; since then it has been flat or slightly falling (0.160 at the end). Win positions are new to the network and their targets are sharper. The lever, if the gap keeps rising: more gradient steps per game (lower <code>train_interval_seconds</code>; training is timer-bound), at the cost of more reuse per position.</li>
+    <li><strong>Value head calibration gap rising to +0.13</strong> ("avg per player": prediction −0.43 → −0.36, target about −0.50; mean |err| 0.381 → 0.412). The check runs on self-play games, which were 83% timeouts. The value head trains on the buffer mix, which by the end was mostly wins: 71% of the self-play share (rare goods 0.58 + Timbuktu 0.13) plus the 20% bootstrap share, which holds only wins. A win's targets average about −0.2 per player (+0.9, −0.75, −0.75); a timeout's about −0.54. Weighted by the end-of-run batch mix, that predicts about −0.3, close to the −0.36 measured. So the head is calibrated to its training mix, which is far more decisive than self-play. The gap grows as the win pools fill, and it should shrink as self-play wins more. A shift that raises every player's value equally doesn't change which move the search picks, so top-pick (rising) is the better strength signal. If the gap passes about +0.2, or top-pick falls, cap the win pools' batch shares.</li>
+  </ol>
+  <p><strong>A related problem: the move-count scale, and why the cap is back at 500.</strong> The move-count plane is moves so far divided by <code>max_play_moves</code> (<code>mali_ba_observer.cc</code>, around line 161), and the aux moves-left target is a fraction of it (<code>train_mali_ba.py</code>, around line 2440). Changing the cap changes the meaning of both for positions already in the buffer, and nothing rescales them. At 400, the bootstrap pool (20% of every batch, all E001-001 games at 500) was mislabelled. It never ages out while <code>--bootstrap_episodes 0</code>, and 59% of its wins (2,880 of 4,911; median length 417) ended after move 400, which the 400 cap makes impossible. That probably fed the value optimism and the rising moves-left error (0.0178 → 0.0198). <strong>Rob set the cap back to 500 on 27 December</strong>, so the bootstrap pool is correct again. What's now on the wrong scale is E001-004's self-play data:</p>
+  <ul>
+    <li>Timeout (6,400) and near-win (1,600) pools: nearly all E001-004. Both are full and turn over within about 1,000 games of E001-005.</li>
+    <li>Rare-goods wins (about 12,000 of 15,525) and Timbuktu wins (about 3,100 of 3,436): these pools aren't full, so nothing is evicted until they fill, which is tens of thousands of games. Left to age out. They are valid games (every one ended by move 400, also legal at 500); their move-count plane reads about 25% later than it should.</li>
+    <li>If that turns out to matter, a one-off script could multiply the plane and the moves-left target by 400/500 for the E001-004 positions (picked out by pool order; check that first). Not done.</li>
+  </ul>
+  <p>The cost of 500: timeout games take about 25% more compute again, which is what Rob's change was meant to save.</p>
+  <h3 id="watch">3.5 What to watch</h3>
   <ul>
     <li><strong>Self-play win rate</strong> (analyze_log, "WIN CONDITIONS (MCTS games)"). If it falls toward E001-001's 1%, guidance is too low.</li>
     <li><strong>Wins by seat</strong> ("PLAYER WIN BALANCE", and the new "won by" columns). D042 under 0.9E01 won 58% from seat 3 (<a href="#study">section 4</a>). If E bots lean the same way, the rules are the likely cause (finish the round), not the bot.</li>
     <li><strong>Timbuktu–coast share.</strong> Rob expects it to grow, since it takes fewer moves. Watch the MCTS-timbuktu pool fill.</li>
     <li><strong>Laptop problem (found 21:00):</strong> its workers play 0.9E01 (their SETUP lines say <code>rules=0.9E01</code>), but none of their games finished. The cause is <strong>the remote worker's watchdog</strong> (<code>remote_actors.py --watchdog_minutes</code>, default 20). It restarts the worker when the trainer has received none of its games for 20 minutes, and a 0.9E01 self-play game on the laptop takes longer than that (move 280 after 17 minutes, 500-move games, 600 sims from move 300). All actors start together, so each batch was killed before any game finished: batches started at 20:01, 20:23 and 20:45, with "WATCHDOG ... restart #2" in the laptop's terminal. <strong>Fix given to Rob:</strong> restart the laptop worker with <code>--watchdog_minutes 90</code> (0 turns it off). Check in the morning that "MCTS remote" games appear. <strong>Lasting fix (made 21:10, in <code>remote_actors.py</code>):</strong> a new option <code>--watchdog_first_minutes</code> (default 120). It is the limit until the trainer has received the worker's first game; after that, <code>--watchdog_minutes</code> (20) applies. A watchdog restart starts the longer allowance again. Committed in <code>62e2753</code>; the laptop needs that commit (pull or rsync) before it takes effect. Until then, use <code>--watchdog_minutes 90</code>. Rob wants this allowance in every run from now on, which it is as the default.</li>
+    <li><strong>Laptop is shut down for the night (21:45).</strong> Before starting it again, rsync the code to it: its copy predates <code>b3622ee</code> (it has the watchdog fix from <code>62e2753</code>, but its ini still has <code>near_win_pool_fraction = 0.05</code>). Remind Rob.</li>
     <li><strong>Laptop, in general:</strong> remote workers show as "MCTS remote" in the FINISHED counts (actor ids of 100000 and up). <strong>Check that the laptop is playing 0.9E01</strong>, since its workers read their own <code>mali_ba.ini</code>. They need commit <code>0ab4270</code> or later; it wasn't confirmed that the laptop pulled it. If remote games show 0.8D behaviour (no route cap, classic meeple removal), stop the laptop workers, pull, and restart them.</li>
     <li>POLICY FIT gap and the value-head calibration, as in the D series. A rising loss while the buffer fills is normal.</li>
   </ul>
-  <h3>3.5 Not used: pretrain_heuristic.py</h3>
+  <h3>3.6 Not used: pretrain_heuristic.py</h3>
   <p><code>pretrain_heuristic.py</code> (1–2 October, P001–P003) is an alternative to <code>--bootstrap_episodes</code>. Rob prefers the bootstrap. Today it gained mover-relative support (<code>--frame</code>, default from the ini), because it predated mover-relative training; a smoke test passed. It doesn't train the aux heads (they start random when loaded).</p>
 
   <h2 id="study">4. The 40-game AI study</h2>
@@ -282,7 +319,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
 
   <h2 id="next">6. Open questions and next steps</h2>
   <ol class="steps">
-    <li><h3>Steer E001 to a decisive, strong network</h3><p>Use the guidance decay (3.3), then the usual D-series method. Compare checkpoints with <code>ab_eval.py</code> (mover-relative flags). Halve the learning rate at plateaus. Write a handoff after each run.</p></li>
+    <li><h3>Steer E001 to a decisive, strong network</h3><p><strong>Next: E001-005</strong>, loading E001-004, guidance 0.2 → 0.1 over games 2000–5000, LR 0.0002, bootstrap 0 (command in <a href="#cmds">section 7</a>). Check that the startup line reads <code>Initial heuristic_guidance_weight=0.200 (decay 2000→5000, final=0.100)</code>. and that the printout shows <code>max_play_moves: 500</code>. If wins fall sharply once guidance passes about 0.15, restart at 0.15 held steady. Later, decay toward 0. Then the usual D-series method. Compare checkpoints with <code>ab_eval.py</code> (mover-relative flags). Halve the learning rate at plateaus. Write a handoff after each run.</p></li>
     <li><h3>Seat-3 lead (roadmap G2/H1)</h3><p>Re-measure with E bots (<code>seat_balance.py --mover_relative</code>, or <code>tools/ai_games.py</code> with <code>MODEL=E001-NNN</code>). If it stays, try the 0.8D end (no finishing round) or another finish.</p></li>
     <li><h3>Set cap at 120 (G1/H2)</h3><p>Under 0.9E01, sets stop separating players; under 0.8D they decided most games. Options: <code>set_max_kinds</code> above 8, a third scored set, or points for goods past the cap. This is a rules decision for Rob.</p></li>
     <li><h3>Input planes (roadmap open question E)</h3><p>The network can't see how many routes each player has against the cap of 4 (route planes mark hexes, with overlaps summed), or whether the end has been triggered and the round is finishing. Kept out of E001 to keep the input shape. Adding them changes the shape (C++ observer edit, Rob builds, then fresh weights or zero-padded input channels).</p></li>
@@ -291,17 +328,17 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
   </ol>
 
   <h2 id="cmds">7. Command reference</h2>
-  <h3>Training (Rob runs it; E001-002 shown, adjust for the next run)</h3>
+  <h3>Training (Rob runs it; E001-005 shown, adjust for the next run)</h3>
   <pre><code>cd /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba
 conda activate mali_ba
 python train_mali_ba.py --config_file mali_ba.ini --num_actors 68 --num_episodes 10000 \
   --bootstrap_episodes 0 --max_simulations 800 --batch_size 128 --learning_rate 0.0002 \
-  --heuristic_guidance_weight 0.2 --heuristic_guidance_weight_final 0.2 \
+  --heuristic_guidance_weight 0.2 --heuristic_guidance_weight_final 0.1 \
   --distributed --remote_actors 40 --queue_port 50000 \
-  --load_model_path mali_ba_agent_vE001-001.weights.h5 \
-  --save_model_path mali_ba_agent_vE001-002.weights.h5 \
+  --load_model_path mali_ba_agent_vE001-004.weights.h5 \
+  --save_model_path mali_ba_agent_vE001-005.weights.h5 \
   --save_buffer_path /media/robp/UD/Projects/open_spiel/mali_ba_buffer.E001.pkl.gz \
-  --save_every 20 --replay_game 5 2>&1 | tee /media/robp/UD/Projects/open_spiel/train_runE001-002.log</code></pre>
+  --save_every 20 --replay_game 5 2>&1 | tee /media/robp/UD/Projects/open_spiel/train_runE001-005.log</code></pre>
   <p>Remote workers: <code>python remote_actors.py --server_host &lt;desktop IP&gt; --server_port 50000</code> on the laptop, after syncing the code and ini.</p>
   <h3>Analysis (read-only; safe while training runs)</h3>
   <pre><code>cd /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba
