@@ -1,5 +1,21 @@
 # Mali-Ba to-do
 
+## Starting goods: the rules document may need to change (added 2026-12-28)
+
+`mali_ba.ini` now has `starting_common_goods_by_seat = 0,1,1,3,4`: the third player starts
+with 1 common good instead of 2, to reduce that seat's lead (seats 1 / 2 / 3 took 24 / 29 /
+47% of outright natural wins in E001-006). This is a trial. The 0.9E01 rules document was
+deliberately left alone and still says 0, 1, 2, "and so on".
+
+- **If the change stays,** update `docs/rules/Mali-ba rules (Mancala-style game)-0.9E01.md`:
+  the setup line ("The first player gets zero, the second gets one, the third gets two")
+  and the settings table (`starting_common_goods_by_seat`).
+- **Decide seats 4 and 5.** They still get 3 and 4, so the count jumps from 1 to 3 in 4-
+  and 5-player games.
+- **`tools/ai_games.py` sets its own value** (`0,1,2,3,4` for RULESET=0.9E01), which
+  overrides the ini. Change it before running the AI study with the new setup.
+- **Check the effect** in the next run: wins by seat against E001-006's.
+
 ## NEXT STEPS (written 2026-10-20, when the user left)
 
 **Update 2026-12-22:** see `docs/handoffs/HANDOFF-20261222.html`. The board and rules

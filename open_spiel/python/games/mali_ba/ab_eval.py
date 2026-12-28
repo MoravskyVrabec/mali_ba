@@ -18,6 +18,12 @@ expected win rate is 1/3. Above that means A is stronger. Seats are rotated so e
 agent plays every position an equal number of times -- the game has a known turn-order
 advantage, and without rotation that alone would decide the result.
 
+Games that reach the move cap have no winner and are left out of the win share, so its
+confidence interval depends on the games DECIDED, not the games played. The report also
+gives a secondary share over every game, where a timed-out game counts for the agent
+leading on score at the cap (tied leaders split it). A score lead at the cap is weaker
+evidence than a win: read it beside the win share, not instead of it.
+
 Agents are identified by the --save_model_path style stem, e.g.
 mali_ba_agent_vA004.weights.h5, from which the _policy and _value files are derived.
 Pass "heuristic" instead of a path to use the built-in heuristic player as a baseline
@@ -343,6 +349,7 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
     print()
 
     wins = {s: 0 for s in "abc"}
+    lead = {s: 0.0 for s in "abc"}   # timed-out games led on score (ties split)
     seat_wins = {s: [0] * nseats for s in "abc"}     # wins by the seat the agent sat in
     seat_games = {s: [0] * nseats for s in "abc"}
     by_seat = [0] * nseats
@@ -381,6 +388,8 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
             seat_games[side][seat] += 1
         if winner is None:
             draws += 1
+            for s in "abc":
+                lead[s] += _lead_credit(msg[8], seating, s)
         else:
             side = seating[winner]
             wins[side] += 1
@@ -414,6 +423,9 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
         print("   not independent. For a firm A-vs-B verdict, follow up with a two-way run.)")
     else:
         print("  every game timed out; raise --sims or --games")
+    if draws:
+        for s in "abc":
+            _print_all_games(s.upper(), wins[s], lead[s], n, 1 / 3)
     print()
     print(f"  wins by seat (turn-order effect): "
           + "  ".join(f"seat {s}: {by_seat[s]}" for s in range(nseats)))
@@ -440,9 +452,26 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
     print("=" * 66)
 
 
+def _lead_credit(leaders, seating, side):
+    """Share of a timed-out game credited to one agent: its part of the leading seats."""
+    return sum(seating[s] == side for s in leaders) / len(leaders)
+
+
+def _print_all_games(label, wins, lead, n, expected):
+    """Secondary measure: wins plus score leads at the move cap, over every game."""
+    p, lo, hi = _wilson(wins + lead, n)
+    verdict = ("above equal share" if lo > expected else
+               "below equal share" if hi < expected else "within equal share")
+    print(f"  {label} wins + leads at cap : {wins} + {lead:.1f} of {n} = {p:.3f}   "
+          f"95% CI [{lo:.3f}, {hi:.3f}]  {verdict}")
+
+
 def play_game(game, actors, seed, record_every=0):
     """actors: list of callables indexed by seat.
-    Returns (winner_seat|None, moves, reason, rec, trigger_seat|None).
+    Returns (winner_seat|None, moves, reason, rec, trigger_seat|None, leaders).
+
+    leaders: the seats with the highest final return. At the move cap those are the
+    score leaders (timeout_leader_reward), more than one when they tie.
 
     rec is None unless record_every > 0: then a dict of recorded positions (every Nth
     move: the mover's observation as float16, the move number and the player to move)
@@ -493,6 +522,7 @@ def play_game(game, actors, seed, record_every=0):
     rets = list(state.returns())
     won = "Max game length" not in reason
     winner = rets.index(max(rets)) if won else None
+    leaders = tuple(i for i, r in enumerate(rets) if r >= max(rets) - 1e-9)
     # The seat whose move met the win condition; it is not always the winner.
     trigger = ms.get_game_end_triggering_player() if won else None
     rec = None
@@ -500,7 +530,7 @@ def play_game(game, actors, seed, record_every=0):
         rec = dict(obs=np.stack(rec_obs), move=np.array(rec_move, np.int16),
                    player=np.array(rec_player, np.int8),
                    returns=np.array(rets, np.float32), length=moves, reason=reason)
-    return winner, moves, reason, rec, trigger
+    return winner, moves, reason, rec, trigger, leaders
 
 
 def _worker(jobs, cfg, out_q, slot=None, arenas=None):
@@ -552,11 +582,11 @@ def _worker(jobs, cfg, out_q, slot=None, arenas=None):
         actors = [acts[side] for side in seating]
         try:
             res = play_game(game, actors, seed, record_every=cfg.get("record_every", 0))
-            winner, moves, reason, rec, trigger = res
+            winner, moves, reason, rec, trigger, leaders = res
         except Exception as e:
             out_q.put(("error", key, str(e)[:120]))
             continue
-        out_q.put(("ok", key, seating, winner, moves, reason, rec, trigger))
+        out_q.put(("ok", key, seating, winner, moves, reason, rec, trigger, leaders))
     out_q.put(("done",))
 
 
@@ -728,6 +758,7 @@ def main():
 
     a_wins = 0
     b_wins = 0
+    a_lead = 0.0   # timed-out games A led on score (ties split)
     draws = 0
     errors = 0
     by_seat = {s: [0, 0] for s in range(nseats)}
@@ -803,6 +834,7 @@ def main():
         a_by_rot[rot][1] += 1
         if winner is None:
             draws += 1
+            a_lead += _lead_credit(msg[8], seating, 'a')
         else:
             by_seat[winner][0] += 1
             if winner in rot:
@@ -841,6 +873,8 @@ def main():
         print(f"  expected if equal : {exp_dec:.3f}   ->  {verdict}")
     else:
         print("  every game timed out; raise --sims or --games")
+    if draws:
+        _print_all_games("A", a_wins, a_lead, n, args.a_seats / nseats)
     print()
     print(f"  wins by seat (turn-order effect): "
           + "  ".join(f"seat {s}: {v[0]}" for s, v in sorted(by_seat.items())))
