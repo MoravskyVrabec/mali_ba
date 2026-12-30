@@ -92,6 +92,18 @@ class InferenceArena:
         # via its own actors' jobs), so this is what the parent checks to decide
         # whether using the server is safe at all.
         self.gpu_ok = mp.Event()
+        # With several servers (start_servers), both events above mean "all of them":
+        # each server counts itself in and the last one sets the event.
+        self.n_servers = 1
+        self.gpu_count = mp.Value("i", 0)
+        self.ready_count = mp.Value("i", 0)
+
+    def count_in(self, counter, event):
+        """Server-side: register one server; set `event` once all have registered."""
+        with counter.get_lock():
+            counter.value += 1
+            if counter.value >= self.n_servers:
+                event.set()
 
     def claim_slot(self):
         """Reserve a slot index for one client. Raises if the arena is full."""
@@ -186,6 +198,75 @@ class InferenceClient:
         return self._pol_view.copy(), self._val_view.copy()
 
 
+class FanoutQueue:
+    """One put() for several servers' weight queues (each server needs every update)."""
+
+    def __init__(self, queues):
+        self.queues = list(queues)
+
+    def put(self, item):
+        for q in self.queues:
+            q.put(item)
+
+    def cancel_join_thread(self):
+        for q in self.queues:
+            q.cancel_join_thread()
+
+
+class ServerGroup:
+    """Several server processes behind the few mp.Process methods the callers use."""
+
+    def __init__(self, procs):
+        self.procs = list(procs)
+
+    def is_alive(self):
+        return any(p.is_alive() for p in self.procs)
+
+    def join(self, timeout=None):
+        deadline = None if timeout is None else time.monotonic() + timeout
+        for p in self.procs:
+            p.join(None if deadline is None else max(0.0, deadline - time.monotonic()))
+
+    def terminate(self):
+        for p in self.procs:
+            if p.is_alive():
+                p.terminate()
+
+
+def start_servers(arena, shape, game_params, stop_event, n_servers=1, target=None, **kwargs):
+    """Start n_servers server processes on one arena. Returns (process, weights_queue).
+
+    Server k serves slots k, k + n, k + 2n, ..., so clients need no changes: each still
+    owns one slot and does not know which server answers it. Parents hand out slots in
+    ascending order, which spreads the actors evenly.
+
+    Why more than one: the server is a single Python thread, and between GPU calls it
+    gathers, launches and scatters while the GPU sits idle (25-40% used with one server,
+    2026-12-29). A second process can use that time.
+
+    With n_servers = 1 this is exactly the old single process and queue. Each server
+    takes its own gpu_memory_limit_mb of VRAM and keeps about one CPU core busy.
+    """
+    n = max(1, min(int(n_servers or 1), arena.n_slots))
+    arena.n_servers = n
+    procs, queues = [], []
+    for k in range(n):
+        q = mp.Queue()
+        # daemon=True so a server cannot outlive the parent: a killed run (SIGTERM,
+        # timeout, Ctrl-C) used to leave it orphaned and still holding several GB of
+        # VRAM -- observed five such strays pinning the full 24GB card. Callers still
+        # stop it gracefully on a normal exit.
+        p = mp.Process(target=target or server_loop,
+                       args=(arena, shape, game_params, q, stop_event),
+                       kwargs=dict(kwargs, server_idx=k, n_servers=n), daemon=True)
+        p.start()
+        procs.append(p)
+        queues.append(q)
+    if n == 1:
+        return procs[0], queues[0]
+    return ServerGroup(procs), FanoutQueue(queues)
+
+
 def _parse_cpu_list(text):
     """'0-7,16-23' -> {0..7, 16..23}."""
     cpus = set()
@@ -253,8 +334,11 @@ def resolve_inference_cpus(spec):
 def server_loop(arena, shape, game_params, weights_queue, stop_event,
                 max_batch=32, spin_before_sleep=200000, idle_sleep=0.001,
                 log_every=0, gpu_memory_limit_mb=4096, jit_compile=True,
-                bucket_step=8, cpus='auto'):
+                bucket_step=8, cpus='auto', server_idx=0, n_servers=1):
     """Run in its own process. Owns the GPU and serves batched inference.
+
+    With n_servers > 1 (see start_servers) this one serves only the slots s with
+    s % n_servers == server_idx, and max_batch is lowered to that many slots.
 
     weights_queue carries (policy_weights, value_weights) tuples, or STOP.
     cpus: see resolve_inference_cpus. Applied here, before TensorFlow starts its
@@ -277,6 +361,11 @@ def server_loop(arena, shape, game_params, weights_queue, stop_event,
     import pyspiel
     from pyspiel.mali_ba import log, LogLevel
     log(LogLevel.INFO, f"InferenceServer: {_pin_note}")
+    my_slots = range(server_idx, arena.n_slots, n_servers)
+    if n_servers > 1:
+        max_batch = min(max_batch, len(my_slots))
+        log(LogLevel.INFO, f"InferenceServer: server {server_idx + 1} of {n_servers}, "
+                           f"serving {len(my_slots)} of {arena.n_slots} slots")
     from mali_ba.training_utils import (create_mali_ba_policy_network,
                                         create_mali_ba_value_network)
 
@@ -308,7 +397,7 @@ def server_loop(arena, shape, game_params, weights_queue, stop_event,
         import socket
         log(LogLevel.INFO,
             f"InferenceServer: pid {os.getpid()} on host {socket.gethostname()}")
-        arena.gpu_ok.set()
+        arena.count_in(arena.gpu_count, arena.gpu_ok)
     else:
         # REFUSE to serve. A CPU-only batched server is not merely no better than
         # per-actor inference, it is dramatically worse: every client serialises
@@ -422,7 +511,7 @@ def server_loop(arena, shape, game_params, weights_queue, stop_event,
     log(LogLevel.INFO,
         f"InferenceServer: warmed {len(BUCKETS)} batch sizes in "
         f"{time.time() - _w0:.1f}s (XLA {'on' if _use_jit[0] else 'off'}).")
-    arena.ready.set()
+    arena.count_in(arena.ready_count, arena.ready)
     log(LogLevel.INFO, "InferenceServer: ready, weights loaded and graphs traced.")
 
     batch_buf = np.empty((max_batch, *shape), dtype=np.float32)
@@ -436,11 +525,11 @@ def server_loop(arena, shape, game_params, weights_queue, stop_event,
     # Round-robin serving cursor. See the fair-selection block below: without it,
     # any slot numbered above max_batch can starve indefinitely.
     serve_cursor = 0
-    if n_slots > max_batch:
+    if len(my_slots) > max_batch:
         log(LogLevel.WARN,
-            f"InferenceServer: {n_slots} slots but max_batch={max_batch}; serving "
+            f"InferenceServer: {len(my_slots)} slots but max_batch={max_batch}; serving "
             f"round-robin so no slot starves. Raise inference_max_batch to "
-            f">= {n_slots} to serve every pending request in one batch.")
+            f">= {len(my_slots)} to serve every pending request in one batch.")
 
     while not stop_event.is_set():
         # Drain any newly published weights (keep only the freshest).
@@ -471,7 +560,7 @@ def server_loop(arena, shape, game_params, weights_queue, stop_event,
         pending = None
         spins = 0
         while not stop_event.is_set():
-            pending = [i for i in range(n_slots) if flags[i]]
+            pending = [i for i in my_slots if flags[i]]
             if pending:
                 break
             spins += 1
@@ -553,7 +642,8 @@ def server_loop(arena, shape, game_params, weights_queue, stop_event,
         with arena.stat_poll_ns.get_lock():
             arena.stat_poll_ns.value += poll_ns
 
-        if log_every and time.time() - last_log >= log_every:
+        # The totals are shared by all servers, so only the first one logs them.
+        if log_every and server_idx == 0 and time.time() - last_log >= log_every:
             s = arena.stats()
             log(LogLevel.INFO,
                 f"InferenceServer: {s['requests']:,} evals in {s['batches']:,} batches "

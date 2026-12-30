@@ -238,26 +238,23 @@ def _load_models(spec, game, shape):
     return pm, vm
 
 
-def _start_server(spec, game, shape, n_slots, config_file):
+def _start_server(spec, game, shape, n_slots, config_file, n_servers=1):
     """Start a batched GPU inference server holding one agent's weights.
 
     Returns (arena, proc, weights_queue, stop_event), or None if the server finds no
     GPU -- it refuses to serve on CPU, which would be far slower than the workers
     each inferring locally.
     """
-    from mali_ba.inference_server import InferenceArena, server_loop
+    from mali_ba.inference_server import InferenceArena, start_servers
     obs_size = 1
     for d in shape:
         obs_size *= d
     arena = InferenceArena(n_slots, obs_size, game.num_distinct_actions(),
                            game.num_players())
-    wq = mp.Queue()
     stop = mp.Event()
     # max_batch = n_slots: every worker waiting on this agent fits in one batch.
-    proc = mp.Process(target=server_loop,
-                      args=(arena, shape, {"config_file": config_file}, wq, stop),
-                      kwargs=dict(max_batch=n_slots, cpus='auto'), daemon=True)
-    proc.start()
+    proc, wq = start_servers(arena, shape, {"config_file": config_file}, stop,
+                             n_servers=n_servers, max_batch=n_slots, cpus='auto')
     if not arena.gpu_ok.wait(180):
         stop.set()
         proc.join(timeout=15)
@@ -280,7 +277,8 @@ def _start_servers(args, side_specs, game, shape, nw, name_fn):
             continue
         if spec not in by_spec:
             print(f"starting inference server for {name_fn(spec)} ...", flush=True)
-            srv = _start_server(spec, game, shape, nw, args.config_file)
+            srv = _start_server(spec, game, shape, nw, args.config_file,
+                                args.inference_servers)
             if srv is None:
                 print("  no usable GPU: the server refused to serve, so workers "
                       "will infer on the CPU")
@@ -679,6 +677,9 @@ def main():
                          "Single-threaded CPU inference costs ~37ms a call and is "
                          "nearly all of the search cost; training saw ~7x from the "
                          "server. Falls back to CPU inference if no GPU is found.")
+    ap.add_argument("--inference_servers", type=int, default=1,
+                    help="server processes per distinct network (default 1). Each takes 4 GB "
+                         "of VRAM, so more than one only suits matches between few networks")
     ap.add_argument("--gpu", action="store_true",
                     help="allow the GPU (default CPU-only, to leave a training run alone)")
     ap.add_argument("--gpu_memory_mb", type=int, default=2048)

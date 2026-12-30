@@ -1904,8 +1904,7 @@ def main(args):
     inference_slot_by_proc = {}    # process -> slot, so a reaped actor frees its slot
     if getattr(args, 'inference_server', False):
         try:
-            from mali_ba.inference_server import (InferenceArena, server_loop as
-                                                  _inference_server_loop, STOP as _INF_STOP)
+            from mali_ba.inference_server import InferenceArena, start_servers
             _tmp_game = pyspiel.load_game(args.game_name, initial_game_params)
             _shape = _tmp_game.observation_tensor_shape()
             _obs_size = 1
@@ -1918,22 +1917,13 @@ def main(args):
             inference_arena = InferenceArena(_n_slots, _obs_size,
                                              _tmp_game.num_distinct_actions(),
                                              _tmp_game.num_players())
-            inference_weights_queue = mp.Queue()
             inference_stop = mp.Event()
-            inference_server_proc = mp.Process(
-                target=_inference_server_loop,
-                args=(inference_arena, _shape, initial_game_params,
-                      inference_weights_queue, inference_stop),
-                kwargs=dict(max_batch=getattr(args, 'inference_max_batch', 32),
-                            log_every=300,
-                            cpus=getattr(args, 'inference_cpus', 'auto')),
-                # daemon=True so the server cannot outlive the parent. With
-                # daemon=False a killed run (SIGTERM, timeout, Ctrl-C) left the
-                # server orphaned and still holding several GB of VRAM -- observed
-                # five such strays pinning the full 24GB card. The graceful
-                # shutdown path below still runs first on a normal exit.
-                daemon=True)
-            inference_server_proc.start()
+            inference_server_proc, inference_weights_queue = start_servers(
+                inference_arena, _shape, initial_game_params, inference_stop,
+                n_servers=getattr(args, 'inference_servers', 1),
+                max_batch=getattr(args, 'inference_max_batch', 32),
+                log_every=300,
+                cpus=getattr(args, 'inference_cpus', 'auto'))
             # gpu_ok is set as soon as the server confirms a GPU, before weights
             # arrive. If it is not set, the server refused to serve (a batched CPU
             # server is far slower than per-actor inference), so drop the arena.
@@ -1951,7 +1941,8 @@ def main(args):
             else:
                 inference_free_slots = list(range(_n_slots))
                 log(LogLevel.INFO,
-                    f"Main: inference server started (slots={_n_slots}, "
+                    f"Main: inference server started "
+                    f"(servers={inference_arena.n_servers}, slots={_n_slots}, "
                     f"max_batch={getattr(args, 'inference_max_batch', 32)}).")
         except Exception as _e:
             log(LogLevel.ERROR,
@@ -2061,6 +2052,7 @@ def main(args):
         # labels. Paths, hosts and ports, and settings that belong to each machine (actor
         # counts, inference and GPU options) are not sent; the worker keeps its own.
         _machine_local = {'num_actors', 'remote_actors', 'distributed', 'inference_server',
+                          'inference_servers',
                           'inference_cpus', 'inference_max_batch', 'workers', 'gpu',
                           'gpu_memory_mb', 'bind_host', 'queue_port', 'authkey',
                           # replay files are collected on this machine only (they need its
@@ -2729,6 +2721,9 @@ if __name__ == "__main__":
     parser.set_defaults(inference_server=None)
     parser.add_argument('--inference_max_batch', type=int, default=None,
                         help="Maximum batch the inference server assembles. Overrides ini.")
+    parser.add_argument('--inference_servers', type=int, default=None,
+                        help="How many inference server processes share the GPU; each serves "
+                             "an equal share of the actors and takes 4 GB of VRAM. Overrides ini.")
     parser.add_argument('--inference_cpus', type=str, default=None,
                         help="CPUs to pin the inference server to: 'auto' (performance cores "
                              "or the large-L3 cores, if the CPU has them), 'none', or a list "
@@ -2954,6 +2949,8 @@ if __name__ == "__main__":
         parsed_args.inference_server = _ini_bool('inference_server', False)
     if parsed_args.inference_max_batch is None:
         parsed_args.inference_max_batch = _ini_int('inference_max_batch', 32)
+    if parsed_args.inference_servers is None:
+        parsed_args.inference_servers = _ini_int('inference_servers', 1)
     if parsed_args.inference_cpus is None:
         parsed_args.inference_cpus = _ini.get('MLTraining', 'inference_cpus', fallback='auto')
     if parsed_args.buffer_compresslevel is None:
