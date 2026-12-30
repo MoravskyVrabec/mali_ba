@@ -1,0 +1,297 @@
+<title>Mali-Ba Handoff: New Finish Rule, E001-009, Second Inference Server</title>
+<meta name="description" content="30 December 2026: E001-007 to E001-009, the one-last-turn-each finish rule and its tests, and a second inference server waiting for its speed test.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --ink: #1c2130;
+  --muted: #586073;
+  --rule: #dad8cf;
+  --accent: #2c3c8c;
+  --accent-soft: #e5e8f5;
+  --ochre: #9a5a0e;
+  --ochre-soft: #f6ead8;
+  --good: #2a7349;
+  --good-soft: #e1f0e6;
+  --bad: #a23626;
+  --code-bg: #eeede6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131a;
+    --surface: #191c26;
+    --ink: #e5e6eb;
+    --muted: #9aa0b1;
+    --rule: #2c3041;
+    --accent: #a5b4ff;
+    --accent-soft: #222949;
+    --ochre: #e3a54e;
+    --ochre-soft: #33281a;
+    --good: #72c695;
+    --good-soft: #1b3326;
+    --bad: #e7846f;
+    --code-bg: #20232f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131a;
+  --surface: #191c26;
+  --ink: #e5e6eb;
+  --muted: #9aa0b1;
+  --rule: #2c3041;
+  --accent: #a5b4ff;
+  --accent-soft: #222949;
+  --ochre: #e3a54e;
+  --ochre-soft: #33281a;
+  --good: #72c695;
+  --good-soft: #1b3326;
+  --bad: #e7846f;
+  --code-bg: #20232f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-inline: 16px;
+}
+main { max-width: 880px; margin: 0 auto; padding-block: 40px 80px; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; font-weight: 600; }
+h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.4rem; margin: 56px 0 14px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.08rem; margin: 30px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+code, .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; margin: 0 0 16px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.eyebrow { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.status {
+  background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--good);
+  border-radius: 6px; padding: 16px 18px; margin: 24px 0;
+}
+.status h3 { margin: 0 0 8px; }
+.status p:last-child, .status ul:last-child { margin-bottom: 0; }
+.note {
+  background: var(--ochre-soft); border-left: 4px solid var(--ochre); border-radius: 6px;
+  padding: 12px 16px; margin: 18px 0;
+}
+.note p:last-child { margin-bottom: 0; }
+nav.toc { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; }
+nav.toc ol { margin: 0; columns: 2; column-gap: 32px; }
+nav.toc li { margin-bottom: 4px; break-inside: avoid; }
+.table-wrap { overflow-x: auto; margin: 0 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; background: var(--surface); }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.03em; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hl td { background: var(--accent-soft); }
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--rule); }
+.timeline > li { position: relative; padding: 0 0 22px 22px; max-width: none; }
+.timeline > li::before {
+  content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--accent);
+}
+.timeline .when { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); }
+.timeline h3 { margin: 2px 0 6px; }
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.bad { background: var(--ochre-soft); color: var(--ochre); }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding: 14px 16px 6px 54px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; max-width: none; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: var(--surface); font-weight: 600; font-size: 0.85rem; display: grid; place-items: center;
+}
+.steps h3 { margin: 0 0 6px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 0.92rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 560px) {
+  nav.toc ol { columns: 1; }
+  h1 { font-size: 1.6rem; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 6px; }
+}
+</style>
+
+<main>
+  <div class="eyebrow">Mali-Ba · handoff · 30 December 2026</div>
+  <h1>New finish rule, E001-009 training, second inference server ready to test</h1>
+  <p class="sub">Continues <a href="HANDOFF-20261226.html">the 26 December handoff</a> (last updated 28 December, about 11:00). Written for the agent who picks this up in a new chat. Since then: runs E001-007 and E001-008; a three-way match that shows each later model is stronger; a new finish rule, "one last turn each", tested and now in training as E001-009; and a second inference server, written but not yet timed or merged.</p>
+
+  <div class="status">
+    <h3>Where things stand (30 December, 12:15)</h3>
+    <ul>
+      <li><strong>E001-009 is running</strong> on the desktop (<code>screen -r train</code>; Ctrl+A then D leaves it running) with the laptop helping (32 workers). It had 4,907 of 10,000 games and no errors, and should finish at roughly 22:00 on 30 December.</li>
+      <li><strong>Don't edit the live ini or Python files while it runs.</strong> Restarted workers re-read them from disk.</li>
+      <li><strong>First job when it finishes: the inference-server speed test</strong> (<a href="#next">section 6</a>, step 1).</li>
+      <li><strong>Everything is committed and pushed:</strong> the ini (new rule, goods, guidance) and this handoff on <code>main</code>; the second-server code on its own branch, <code>two-inference-servers</code>, not merged (<a href="#server">section 5</a>).</li>
+      <li><strong>The best finished model is E001-008.</strong> E001-009's weights are saved as it goes, but it hasn't been measured against anything.</li>
+    </ul>
+  </div>
+
+  <nav class="toc"><ol start="0">
+    <li><a href="#rob">Working with Rob</a></li>
+    <li><a href="#where">Where everything is</a></li>
+    <li><a href="#runs">Training runs and model strength</a></li>
+    <li><a href="#finish">The finish rule and starting goods</a></li>
+    <li><a href="#machines">Laptop and desktop</a></li>
+    <li><a href="#server">Second inference server</a></li>
+    <li><a href="#next">Next steps</a></li>
+    <li><a href="#cmds">Command reference</a></li>
+  </ol></nav>
+
+  <h2 id="rob">0. Working with Rob (standing rules)</h2>
+  <p>The list in <a href="HANDOFF-20261226.html#rob">the 26 December handoff, section 0</a>, still applies. The ones that matter most for the next steps:</p>
+  <ul>
+    <li><strong>Never compile the C++ engine.</strong> Rob builds it.</li>
+    <li><strong>Commit and push only when he asks.</strong></li>
+    <li><strong>Rob runs training and the laptop's workers.</strong> He asked for E001-009 to be started for him; that was for that run only. Test matches (<code>ab_eval.py</code>, <code>seat_balance.py</code>) have been run for him when he asked for them.</li>
+    <li><strong>No comments on the same line as a setting in ini files.</strong></li>
+    <li><strong>Don't change the rules document yet.</strong> It still says starting goods 0, 1, 2 and finish the round. He'll decide after testing.</li>
+  </ul>
+
+  <h2 id="where">1. Where everything is</h2>
+  <div class="table-wrap"><table>
+    <tr><th>What</th><th>Path</th></tr>
+    <tr><td>Main repo (branch <code>main</code>)</td><td><code>/media/robp/UD/Projects/mali_ba</code>. The finish rule is commit <code>800eed6</code>; the E001-009 ini came in with this handoff.</td></tr>
+    <tr><td>Second-server code (branch <code>two-inference-servers</code>)</td><td><code>/media/robp/UD/Projects/mali_ba_two_servers</code>, a git worktree of the same repo. Pushed, not merged.</td></tr>
+    <tr><td>Trainer, ini, test tools</td><td><code>open_spiel/python/games/mali_ba/</code> in either copy</td></tr>
+    <tr><td>Logs, buffers, built engine</td><td><code>/media/robp/UD/Projects/open_spiel/</code></td></tr>
+    <tr><td>Finish-rule and goods results</td><td><code>seat_tests/ab3_seats_*_E001-008_u0.5_h006_rel.log</code> (ignored by git)</td></tr>
+    <tr><td>Three-way match</td><td><code>ab_E001-008_vs_007_vs_004_u05_h0.log</code>, next to the trainer</td></tr>
+    <tr><td>Buffer from before the new rule</td><td><code>mali_ba_buffer.E001-008-oldfinish.pkl.gz</code></td></tr>
+    <tr><td>Rules tracker</td><td>A private Claude Sheet; the link is in the agent's memory notes (<code>reference_rules_tracker.md</code>). It stops at E001-007.</td></tr>
+  </table></div>
+
+  <h2 id="runs">2. Training runs and model strength</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Run</th><th>Start goods</th><th>Finish rule</th><th>Guidance</th><th class="n">Games</th><th class="n">Natural wins</th><th class="n">Seat share 1 / 2 / 3</th></tr>
+    <tr><td>E001-006</td><td>0,1,2</td><td>Finish the round</td><td>0.2 → 0.1</td><td class="n">7,069</td><td class="n">31%</td><td class="n">24 / 29 / 47</td></tr>
+    <tr><td>E001-007</td><td>0,1,1</td><td>Finish the round</td><td>0.1 → 0.08</td><td class="n">5,104</td><td class="n">34%</td><td class="n">27 / 30 / 44</td></tr>
+    <tr><td>E001-008</td><td>0,1,0</td><td>Finish the round</td><td>0.08 → 0.06</td><td class="n">about 10,270</td><td class="n">35% early, 43% late</td><td class="n">28 / 31 / 41 (late)</td></tr>
+    <tr class="hl"><td>E001-009 (running)</td><td>0,0,1</td><td>One last turn each</td><td>0.06 → 0.03</td><td class="n">4,900 so far</td><td class="n">44–45%</td><td class="n">36 / 33 / 32</td></tr>
+  </table></div>
+  <p>A natural win is a self-play game ended by a win condition rather than the 500-move cap. Seat shares are shares of natural wins. "Early" is the first 3,100 games of E001-008 and "late" is games 7,000–10,000. <strong>The newest few hundred games of a live run always look too good</strong>, because short, decisive games finish first.</p>
+  <ul>
+    <li><strong>E001-009 is holding E001-008's level, not clearly passing it.</strong> Per 1,000 games it has gone 46, 44, 43, 47, 45%. Its guidance reaches 0.03 at game 5,000, so watch what happens after that. If natural wins drop more than about 5 points and stay there for 1,000 games, go back up.</li>
+    <li>E001-009's buffer started full of games played under the old finish rule. They are replaced as it trains.</li>
+    <li>Rob considered letting half of the hopeless games be stopped early (<code>random_no_kill_thresh</code> 0.5). The estimate was about 2.5% less search for about 6% fewer finished games, so it stays at 1.0: no games are stopped early.</li>
+  </ul>
+  <h3>Three-way match, 29 December <span class="tag good">conclusive</span></h3>
+  <p>600 games, 300 simulations a move, no heuristic help, one seat each with seats rotated. An equal share is 33%.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Model</th><th class="n">Wins (of 288 decided)</th><th class="n">95% range</th><th class="n">Counting leads at the cap</th></tr>
+    <tr><td>E001-008</td><td class="n">154 (53.5%)</td><td class="n">48–59%</td><td class="n">48.8%</td></tr>
+    <tr><td>E001-007</td><td class="n">99 (34.4%)</td><td class="n">29–40%</td><td class="n">32.8%</td></tr>
+    <tr><td>E001-004</td><td class="n">35 (12.2%)</td><td class="n">9–16%</td><td class="n">18.3%</td></tr>
+  </table></div>
+  <p>312 of the 600 games hit the cap. That was with no heuristic help; at 0.06, 25–31% did.</p>
+
+  <h2 id="finish">3. The finish rule and starting goods</h2>
+  <p>New engine setting <code>end_game_last_turn_each</code> (commit <code>800eed6</code>; built on both machines): once a player triggers the end, every other player gets exactly one more turn, whichever seat triggered it. It overrides <code>end_game_finish_round</code>. <code>check_finish_rule.py</code> checks who gets a turn under all three rules, and all three pass on both machines. <code>ab_eval.py</code> and <code>seat_balance.py</code> now report how often the player who ended the game also won it.</p>
+  <p>E001-008 played itself, about 1,002 games per setup, 690–754 with a winner. Seat shares are good to about ±3.5 points; 33% is fair.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Finish rule</th><th>Goods</th><th class="n">Wins by seat 1 / 2 / 3</th><th class="n">Ender won, by seat</th><th class="n">Ender won, overall</th><th class="n">Hit the cap</th></tr>
+    <tr><td>Finish the round</td><td>0,1,0</td><td class="n">26 / 34 / 40</td><td class="n">66 / 85 / 93%</td><td class="n">81%</td><td class="n">29%</td></tr>
+    <tr><td>Finish the round</td><td>0,0,0</td><td class="n">29 / 34 / 37</td><td class="n">66 / 80 / 92%</td><td class="n">79%</td><td class="n">31%</td></tr>
+    <tr><td>End at once</td><td>0,0,0</td><td class="n">35 / 36 / 28</td><td class="n">97 / 95 / 93%</td><td class="n">95%</td><td class="n">28%</td></tr>
+    <tr><td>One last turn each</td><td>0,0,0</td><td class="n">37 / 35 / 28</td><td class="n">62 / 64 / 53%</td><td class="n">60%</td><td class="n">25%</td></tr>
+    <tr class="hl"><td>One last turn each</td><td>0,0,1</td><td class="n">39 / 29 / 32</td><td class="n">72 / 57 / 60%</td><td class="n">63%</td><td class="n">28%</td></tr>
+    <tr><td>One last turn each</td><td>0,0,2</td><td class="n">37 / 27 / 36</td><td class="n">58 / 55 / 60%</td><td class="n">58%</td><td class="n">28%</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Why "one last turn each":</strong> ending the game carries a similar risk in every seat, and someone else wins about 40% of the time. "End at once" makes ending nearly the same as winning; "finish the round" favors the third player, who gets no replies.</li>
+    <li><strong>Why 0,0,1:</strong> 0,0,1 and 0,0,2 were too close to separate and neither was even, so the simpler one was used, as agreed with Rob beforehand.</li>
+    <li><strong>Still open:</strong> in those tests the second player became the weakest and the first still led. That points to 0,1,1 or 0,1,2 (0,1,2 is what the rules document already says). Neither has been tested under the new rule.</li>
+    <li><strong>E001-009's own games look close to even</strong> (36 / 33 / 32; ender won 65 / 64 / 61%). Training games differ from test games, so check with the finished model.</li>
+    <li>E001-008 had never trained with this rule when it was tested.</li>
+  </ul>
+
+  <h2 id="machines">4. Laptop and desktop</h2>
+  <ul>
+    <li><strong>Laptop heat, fixed:</strong> it ran at 93–100°C and slowed itself down. With the balanced power setting and a 70% CPU cap it stays at 77–90°C with no slowdown and no loss of speed (about 4,100–4,400 evaluations a second, 32 workers). The cap resets on a reboot; the commands are in <a href="#cmds">section 7</a>.</li>
+    <li><strong>Laptop GPU library path:</strong> TensorFlow finds <code>libcusolver.so.11</code> only if <code>LD_LIBRARY_PATH</code> lists the <code>nvidia/*/lib</code> folders. Rob's usual worker command sets it. Other commands on the laptop need it too, or they silently use the CPU. A one-time <code>conda env config vars set</code> was suggested; it isn't known whether he ran it.</li>
+    <li><strong>Desktop engine path:</strong> a plain <code>mali_ba</code> environment loads an old engine from April 2025 (<code>site-packages/pyspiel.so</code>), which doesn't know the ini or the new rule. Set <code>PYTHONPATH</code> as in section 7.</li>
+    <li><strong>The trainer asks a question at startup</strong> (oversampling threshold). Rob answers 0.</li>
+    <li><strong>The laptop reads its own ini,</strong> so rsync before every run that changes it. Rob's rsync command skips <code>*.h5</code>, so copy weights separately if a laptop test needs them.</li>
+    <li>Agents can read the laptop with <code>ssh laptop-ro</code>; it can't change anything there.</li>
+  </ul>
+
+  <h2 id="server">5. Second inference server <span class="tag bad">written, not timed, not merged</span></h2>
+  <p><strong>Why:</strong> the one inference server is always busy (it waits about 0.00 ms for work), while the GPU is only 25–40% used. The server is a single Python process, so a second one may use the idle GPU time. The catch is smaller, less efficient batches.</p>
+  <p><strong>How:</strong> all servers share the same memory block, and server <em>k</em> of <em>n</em> answers slots <em>k</em>, <em>k+n</em>, and so on. Game workers don't change. <code>start_servers()</code> in <code>inference_server.py</code> starts them; with one server it takes the same path as before. Each server takes 4 GB of GPU memory and keeps about one CPU core busy. <code>inference_max_batch</code> is lowered automatically to each server's number of slots.</p>
+  <ul>
+    <li><strong>Setting:</strong> <code>inference_servers</code> in the ini, or <code>--inference_servers N</code> for the trainer, <code>remote_actors.py</code> (its own option; the laptop doesn't take it from the ini) and <code>ab_eval.py</code>. The default is 1. The ini line itself hasn't been added.</li>
+    <li><strong>Checked:</strong> <code>check_inference_servers.py</code> passes all five checks: same answers as one server, before and after a weight update; the update reaches every slot; every request is counted once; all servers stop.</li>
+    <li><strong>Not checked:</strong> speed, the full trainer, and the laptop worker with two servers. <code>bench_inference.py</code> has only been run at a tiny size.</li>
+  </ul>
+
+  <h2 id="next">6. Next steps</h2>
+  <ol class="steps">
+    <li><h3>Speed test: one server against two</h3><p><strong>When:</strong> after E001-009 has finished and the laptop's workers have stopped. Nothing else may use the desktop's GPU. Check with <code>nvidia-smi</code> and <code>pgrep -af train_mali_ba</code>.</p>
+    <pre><code>W=/media/robp/UD/Projects/mali_ba_two_servers/open_spiel/python/games
+O=/media/robp/UD/Projects/open_spiel
+export PYTHONPATH=$W:$O/build/python:$O
+cd $W/mali_ba
+/home/robp/miniconda3/envs/mali_ba/bin/python bench_inference.py \
+  --agent /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba/mali_ba_agent_vE001-008.weights.h5 \
+  1x68 2x68 1x68 2x68 2x80 &gt; $O/bench_servers.log 2&gt;&amp;1
+tail -8 $O/bench_servers.log</code></pre>
+    <p>It takes about 10 minutes. A setup is servers × workers. <strong>Decide:</strong> go on only if both <code>2x68</code> results beat both <code>1x68</code> results, by about 10% or more. If they don't, leave the setting at 1 and tell Rob; there is no need to merge.</p></li>
+    <li><h3>If it's faster: trial run, then merge</h3><p>Run the trainer from the worktree for a few dozen games with <code>--inference_servers 2</code>, a throwaway <code>--save_model_path</code>, and a <em>copy</em> of the buffer as <code>--save_buffer_path</code> (the trainer overwrites that file). Check that both servers report a GPU, games finish and it shuts down cleanly. Then, with Rob's go-ahead: merge the branch into <code>main</code>, add <code>inference_servers = 2</code> to the ini with its comment on its own line, rsync to the laptop, and remove the worktree. The laptop needs <code>--inference_servers 2</code> in its worker command; time it there separately with its own weights copy.</p></li>
+    <li><h3>Review E001-009</h3><p>Check natural wins after game 5,000 (guidance 0.03), seat shares and how often the ender won. Then a match against E001-008 with <code>ab_eval.py</code> (section 7). Both play under the current ini, so E001-008 is at some disadvantage: it never trained with the new rule.</p></li>
+    <li><h3>Settle the starting goods</h3><p>With the finished E001-009, run <code>seat_balance.py</code> for 0,0,1 (now <code>base</code>), 0,1,1 and 0,1,2 under the new rule. About 1¾ hours each. Then choose, and only then update the rules document (finish rule, starting goods, seats 4 and 5, which still get 3 and 4 and are untested).</p></li>
+    <li><h3>Decide the next training run</h3><p>If wins held at 0.03, the plan is to take guidance to 0 next. If they fell, go back to 0.06.</p></li>
+    <li><h3>Paperwork</h3><p>Add rows to the rules tracker for E001-008, E001-009 and the six finish-rule tests. Update <code>TODO.md</code>: its finish-rule and starting-goods sections predate the results and still give the goods as 0,1,0.</p></li>
+    <li><h3>Still open from the last handoff</h3><p>The set cap at 120, input planes for route counts and "the end has been triggered" (more useful now, since players act on it), and the <code>rules-0.9E01</code> tag. See <a href="HANDOFF-20261226.html#next">its section 6</a>.</p></li>
+  </ol>
+
+  <h2 id="cmds">7. Command reference</h2>
+  <h3>Environment for the main folder (desktop)</h3>
+  <pre><code>conda activate mali_ba
+O=/media/robp/UD/Projects/open_spiel
+export PYTHONPATH=$O/build/python:$O:$O/open_spiel/python/games
+cd /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba</code></pre>
+  <h3>Training, as started for E001-009 (change the load, save and log names)</h3>
+  <pre><code>python train_mali_ba.py --config_file mali_ba.ini --num_actors 68 --num_episodes 10000 \
+  --bootstrap_episodes 0 --heuristic_guidance_weight 0.06 --heuristic_guidance_weight_final 0.03 \
+  --max_simulations 800 --batch_size 128 --learning_rate 0.0002 \
+  --distributed --remote_actors 40 --queue_port 50000 \
+  --load_model_path mali_ba_agent_vE001-008.weights.h5 \
+  --save_model_path mali_ba_agent_vE001-009.weights.h5 \
+  --save_buffer_path $O/mali_ba_buffer.E001.pkl.gz \
+  --save_every 20 --replay_game 5 2&gt;&amp;1 | tee $O/train_runE001-009.log</code></pre>
+  <h3>E001-009 against E001-008 (about an hour or less; nothing else on the desktop)</h3>
+  <pre><code>python -u ab_eval.py --agent_a mali_ba_agent_vE001-009.weights.h5 --agent_b mali_ba_agent_vE001-008.weights.h5 \
+  --mover_relative_a --mover_relative_b --uct_c 0.5 --heuristic_weight 0 --sims 300 --games 600 --workers 64 \
+  --config_file $PWD/mali_ba.ini &gt; ab_E001-009_vs_008_u05_h0.log 2&gt;&amp;1</code></pre>
+  <h3>Starting goods under the new rule (about 5 hours)</h3>
+  <pre><code>python seat_balance.py --agent mali_ba_agent_vE001-009.weights.h5 --mover_relative --uct_c 0.5 \
+  --heuristic_weight 0.06 --games 1000 base "0,1,1/0,0,0" "0,1,2/0,0,0"</code></pre>
+  <p><code>base</code> and the others take the finish rule from the live ini, which now has <code>end_game_last_turn_each = true</code>. Finished setups are skipped on a rerun.</p>
+  <h3>Laptop heat settings (after a reboot)</h3>
+  <pre><code>powerprofilesctl set balanced
+echo 70 | sudo tee /sys/devices/system/cpu/intel_pstate/max_perf_pct</code></pre>
+  <h3>Laptop library path (if not already set in the environment)</h3>
+  <pre><code>export LD_LIBRARY_PATH=$(ls -d /home/robp/miniconda3/envs/mali_ba/lib/python3.11/site-packages/nvidia/*/lib | paste -sd:)</code></pre>
+  <p>Rob's normal worker command uses <code>--num_actors 32 --inference_max_batch 36 --inference_server</code>. The worker log should say <code>COMPUTE DEVICE = GPU x1</code> and <code>end_game_last_turn_each: true</code>.</p>
+
+  <footer>Prepared 30 December 2026, midday, while E001-009 was running. Continues <a href="HANDOFF-20261226.html">HANDOFF-20261226</a>. The roadmap is <a href="../design/ROADMAP-0.9E01.md">docs/design/ROADMAP-0.9E01.md</a>.</footer>
+</main>
