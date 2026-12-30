@@ -17,6 +17,9 @@ semicolons:
     0,2,1/0,0,1     seat 1 two common goods; seat 2 one common and one rare
     "base;end_game_finish_round=true;main_play_start_seat=2"
                     the ini's goods, finish the round, seat 2 moves first
+    "base;end_game_last_turn_each=true"
+                    everyone else gets one last turn, whoever ended the game (needs the
+                    engine build of 2026-12-29 or later)
 (Quote a setup that contains semicolons, or the shell splits it.) In file names
 end_game_finish_round becomes fr and main_play_start_seat ss, e.g. base_fr1_ss2.
 
@@ -46,8 +49,10 @@ OUT_DIR = os.path.join(HERE, "seat_tests")
 RE_SEATS = re.compile(r"wins by seat \(turn-order effect\):\s+(.*)")
 RE_PLAYED = re.compile(r"games played\s*:\s*(\d+)\s+\(decided (\d+), timed out (\d+)\)")
 RE_APPLIED = re.compile(r"starting goods by seat .*?common ([\d,]*) \| rare ([\d,]*)")
-RE_RULES = re.compile(r"end_game_finish_round: (true|false) \| main_play_start_seat: (\d+)")
-SHORT = {"end_game_finish_round": "fr", "main_play_start_seat": "ss"}
+RE_RULES = re.compile(r"end_game_finish_round: (true|false) \| main_play_start_seat: (\d+)"
+                      r"(?: \| end_game_last_turn_each: (true|false))?")
+RE_ENDED = re.compile(r"ended the game, then won it:\s+(.*)")
+SHORT = {"end_game_finish_round": "fr", "main_play_start_seat": "ss", "end_game_last_turn_each": "lt"}
 
 
 def split_setup(spec):
@@ -131,14 +136,16 @@ def read_result(log_path):
         return None
     text = open(log_path, errors="replace").read()
     seats, played, applied = RE_SEATS.search(text), RE_PLAYED.search(text), RE_APPLIED.search(text)
-    rules = RE_RULES.search(text)
+    rules, ended = RE_RULES.search(text), RE_ENDED.search(text)
     if not (seats and played):
         return None
     wins = [int(v) for v in re.findall(r"seat \d+: (\d+)", seats.group(1))]
     return dict(wins=wins, games=int(played.group(1)), decided=int(played.group(2)),
                 timeouts=int(played.group(3)),
                 applied=(applied.group(1), applied.group(2)) if applied else None,
-                rules=(rules.group(1), rules.group(2)) if rules else None)
+                rules=rules.groups() if rules else None,
+                ended=[(int(w), int(t)) for w, t in
+                       re.findall(r"seat \d+: (\d+)/(\d+)", ended.group(1))] if ended else None)
 
 
 def main():
@@ -220,13 +227,18 @@ def main():
             cells.append(f"{100 * k / n:5.1f}% [{100 * lo:4.1f},{100 * hi:4.1f}]" if n else "n/a")
         print(f"{spec:<{w}} {n:8d} {r['timeouts']:4d}   " + "   ".join(f"{c:^22}" for c in cells)
               + f"   {100 * (max(shares) - min(shares)):5.1f}")
+        if r["ended"]:
+            print(f"{'':<{w}} {'ended it, then won':>17}   "
+                  + "   ".join(f"{(f'{a}/{b} = {100 * a / b:.0f}%' if b else 'n/a'):^22}" for a, b in r["ended"]))
         extras = split_setup(spec)[1]
         if extras.keys() & SHORT.keys():
             if r["rules"] is None:
                 print(f"{'':<{w}} WARNING: the log has no 'end_game_finish_round' line; the engine "
                       f"may be an older build that ignores the new rules")
             else:
-                got = {"end_game_finish_round": r["rules"][0], "main_play_start_seat": r["rules"][1]}
+                got = {"end_game_finish_round": r["rules"][0], "main_play_start_seat": r["rules"][1],
+                       # None: an older engine build, which ignores the setting
+                       "end_game_last_turn_each": r["rules"][2]}
                 for k in extras.keys() & SHORT.keys():
                     if extras[k].lower() != got[k]:
                         print(f"{'':<{w}} WARNING: the engine applied {k} = {got[k]}, not {extras[k]}")

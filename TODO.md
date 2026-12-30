@@ -1,16 +1,35 @@
 # Mali-Ba to-do
 
+## Finish rule: test "one last turn each" (added 2026-12-29)
+
+Under `end_game_finish_round = true` seat 3 wins about 95% of the games it ends (nobody
+plays after it), seats 1 and 2 about 63% and 75% (E001-008). New engine setting
+`end_game_last_turn_each` (default false, takes the place of `end_game_finish_round` when
+on): every other player gets exactly one more turn, whichever seat triggered the end.
+
+- **Done 2026-12-29:** desktop engine built; `check_finish_rule.py` passes for all three
+  rules. The laptop still needs an rsync and its own build before training with this rule.
+- **Add the setting to `mali_ba.ini`** next to `end_game_finish_round` (left out while a run
+  was active, because respawned actors re-read the ini).
+- **Compare the three rules** with E001-008 in every seat (started 2026-12-29, about 7-8
+  hours), then train on the best one. Three setups start with no goods, to show each rule's
+  own turn-order effect; `base` (0,1,0, finish the round) ties them to E001-008's games:
+  `python seat_balance.py --agent mali_ba_agent_vE001-008.weights.h5 --mover_relative
+  --uct_c 0.5 --heuristic_weight 0.06 --games 1000 base "0,0,0/0,0,0"
+  "0,0,0/0,0,0;end_game_finish_round=false" "0,0,0/0,0,0;end_game_last_turn_each=true"`
+- The rules document stays as it is until a rule is chosen.
+
 ## Starting goods: the rules document may need to change (added 2026-12-28)
 
-`mali_ba.ini` now has `starting_common_goods_by_seat = 0,1,1,3,4`: the third player starts
-with 1 common good instead of 2, to reduce that seat's lead (seats 1 / 2 / 3 took 24 / 29 /
+`mali_ba.ini` now has `starting_common_goods_by_seat = 0,1,0,3,4` (0,1,1 for E001-007): the
+third player starts with no common goods instead of 2, to reduce that seat's lead (seats 1 / 2 / 3 took 24 / 29 /
 47% of outright natural wins in E001-006). This is a trial. The 0.9E01 rules document was
 deliberately left alone and still says 0, 1, 2, "and so on".
 
 - **If the change stays,** update `docs/rules/Mali-ba rules (Mancala-style game)-0.9E01.md`:
   the setup line ("The first player gets zero, the second gets one, the third gets two")
   and the settings table (`starting_common_goods_by_seat`).
-- **Decide seats 4 and 5.** They still get 3 and 4, so the count jumps from 1 to 3 in 4-
+- **Decide seats 4 and 5.** They still get 3 and 4, so the count jumps from 0 to 3 in 4-
   and 5-player games.
 - **`tools/ai_games.py` sets its own value** (`0,1,2,3,4` for RULESET=0.9E01), which
   overrides the ini. Change it before running the AI study with the new setup.

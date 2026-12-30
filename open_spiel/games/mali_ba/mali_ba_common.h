@@ -459,6 +459,10 @@ namespace open_spiel
       // The round starts at main_play_start_seat. Off = the game ends at once (the
       // original rule).
       bool end_game_finish_round = false;
+      // End of game (2026-12-29): when a player meets a win condition, every other
+      // player gets exactly one more turn, whichever seat triggered it, then score.
+      // Takes the place of end_game_finish_round when both are on.
+      bool end_game_last_turn_each = false;
       // Which seat makes the first main-play move after token placement (0 = the
       // first player, as before). Turn order continues from it: 2 gives 2,0,1,...
       int main_play_start_seat = 0;

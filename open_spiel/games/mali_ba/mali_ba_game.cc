@@ -514,6 +514,7 @@ namespace open_spiel
                 "starting_rare_goods_by_seat", seat_list_param("starting_rare_goods_by_seat"));
             rules_.serpentine_token_placement = get_effective_param("serpentine_token_placement", false);
             rules_.end_game_finish_round = get_effective_param("end_game_finish_round", false);
+            rules_.end_game_last_turn_each = get_effective_param("end_game_last_turn_each", false);
 
             // --- 0.9E01 switches; each default keeps the 0.8D rule ---
             {
@@ -612,7 +613,8 @@ namespace open_spiel
             }
             LOG_INFO("  serpentine_token_placement: ", rules_.serpentine_token_placement ? "true" : "false");
             LOG_INFO("  end_game_finish_round: ", rules_.end_game_finish_round ? "true" : "false",
-                     " | main_play_start_seat: ", rules_.main_play_start_seat);
+                     " | main_play_start_seat: ", rules_.main_play_start_seat,
+                     " | end_game_last_turn_each: ", rules_.end_game_last_turn_each ? "true" : "false");
             LOG_INFO("  block_consecutive_income: ", rules_.block_consecutive_income ? "true" : "false");
             LOG_DEBUG("  - Non-City Center Limit Divisor: ", rules_.non_city_center_limit_divisor);
             LOG_DEBUG("  - Min Hexes for Trade Route: ", rules_.min_hexes_for_trade_route);

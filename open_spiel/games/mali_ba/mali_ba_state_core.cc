@@ -1832,7 +1832,8 @@ namespace open_spiel
             }
 
             // Player-driven win conditions.
-            if (!GetGame()->GetRules().end_game_finish_round) {
+            const bool last_turn_each = GetGame()->GetRules().end_game_last_turn_each;
+            if (!GetGame()->GetRules().end_game_finish_round && !last_turn_each) {
                 if (MaybeFinalReturns().has_value()) {
                     const_cast<Mali_BaState*>(this)->is_terminal_ = true;
                     return true;
@@ -1845,9 +1846,15 @@ namespace open_spiel
             // not called again, since it would overwrite them). The game ends when the
             // round's start seat is due to begin a new turn, so every player has had the
             // same number of turns; final scoring then decides the winner as before.
+            // end_game_last_turn_each: the same, but the game ends when the turn comes
+            // back to the player who triggered it, so each other player has had exactly
+            // one more turn. DoApplyAction refreshes this after every action, so the
+            // trigger is seen before its player's turn ends or just after it passed on,
+            // never at the start of that player's next turn.
             if (final_round_end_seat_ < 0) {
                 if (!MaybeFinalReturns().has_value()) return false;
-                final_round_end_seat_ = MainPlayStartSeat();
+                final_round_end_seat_ = last_turn_each ? game_end_triggered_by_player_
+                                                       : MainPlayStartSeat();
             }
             if (current_phase_ == Phase::kPlay && current_player_id_ == final_round_end_seat_) {
                 const_cast<Mali_BaState*>(this)->is_terminal_ = true;

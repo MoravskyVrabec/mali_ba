@@ -275,7 +275,8 @@ namespace mali_ba
         mutable int game_end_triggered_by_player_ = -1;  // -1 means not set
         // end_game_finish_round: once a win condition is met, the seat whose turn
         // ends the game when it comes round again (the round's start seat); -1 while
-        // no end has been triggered.
+        // no end has been triggered. With end_game_last_turn_each it is the seat that
+        // triggered the end, so everyone else has had one more turn.
         mutable int final_round_end_seat_ = -1;
         mutable int winning_player_ = -1;                // -1 means tie/not set
         mutable std::string game_end_reason_;            // Description of how game ended

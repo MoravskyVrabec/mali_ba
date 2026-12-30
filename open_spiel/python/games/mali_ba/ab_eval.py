@@ -356,6 +356,7 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
     draws = errors = n = 0
     lengths = []
     ended = {s: [0, 0] for s in "abc"}   # decided games each agent ended: [won it, handed it on]
+    ended_by_seat = [[0, 0] for _ in range(nseats)]   # the same, by the seat that ended it
     t0 = time.time()
     out_q = mp.Queue()
     procs = [mp.Process(target=_worker, args=(b, cfg, out_q, i, arenas), daemon=True)
@@ -382,6 +383,7 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
         trigger = msg[7] if len(msg) > 7 else None
         if winner is not None and trigger is not None and 0 <= trigger < nseats:
             ended[seating[trigger]][0 if trigger == winner else 1] += 1
+            ended_by_seat[trigger][0 if trigger == winner else 1] += 1
         n += 1
         lengths.append(moves)
         for seat, side in enumerate(seating):
@@ -429,6 +431,7 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
     print()
     print(f"  wins by seat (turn-order effect): "
           + "  ".join(f"seat {s}: {by_seat[s]}" for s in range(nseats)))
+    _print_ended_by_seat(ended_by_seat)
     for s in "abc":
         print(f"  {s.upper()} wins from seat 0/1/2: "
               + "  ".join(f"{seat_wins[s][k]}/{seat_games[s][k]}" for k in range(nseats)))
@@ -450,6 +453,16 @@ def _main_three_way(args, game, shape, nseats, name_fn, uct_a, uct_b, uct_c):
     if recorder is not None:
         recorder.save()
     print("=" * 66)
+
+
+def _print_ended_by_seat(ended_by_seat):
+    """Per seat: how often it ended a decided game, and how often it then won. A fair
+    finish rule gives every seat about the same win rate here."""
+    if any(won + lost for won, lost in ended_by_seat):
+        print("  ended the game, then won it: "
+              + "  ".join(f"seat {s}: {won}/{won + lost}"
+                          + (f" ({100 * won / (won + lost):.0f}%)" if won + lost else "")
+                          for s, (won, lost) in enumerate(ended_by_seat)))
 
 
 def _lead_credit(leaders, seating, side):
@@ -769,6 +782,7 @@ def main():
     # Under the old rewards a losing bot gained by ending the game, which in this
     # 1-vs-2-seat format can hand wins to its own agent's other seat (2026-10-09).
     endings = Counter()
+    ended_by_seat = [[0, 0] for _ in range(nseats)]   # by seat: [won it, someone else won]
 
     # Build the job list with rotations INTERLEAVED (A@0, A@1, A@2, A@0, ...), then deal
     # it round-robin to workers, so the games finished at any point are balanced across
@@ -827,6 +841,7 @@ def main():
         trigger = msg[7] if len(msg) > 7 else None
         if winner is not None and trigger is not None and 0 <= trigger < nseats:
             t_side = seating[trigger]
+            ended_by_seat[trigger][0 if trigger == winner else 1] += 1
             endings[(t_side, "won" if trigger == winner else
                      "own" if seating[winner] == t_side else "other")] += 1
         n += 1
@@ -878,6 +893,7 @@ def main():
     print()
     print(f"  wins by seat (turn-order effect): "
           + "  ".join(f"seat {s}: {v[0]}" for s, v in sorted(by_seat.items())))
+    _print_ended_by_seat(ended_by_seat)
     print(f"  A win rate by rotation: "
           + "  ".join(f"A@{','.join(map(str,r))}: {v[0]}/{v[1]}" for r, v in a_by_rot.items()))
     if lengths:
