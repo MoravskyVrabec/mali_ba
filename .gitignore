@@ -23,6 +23,7 @@ open_spiel/python/games/mali_ba/play/games_played/
 # Run logs (training, evaluations, seat tests) and local experiment output
 *.log
 open_spiel/python/games/mali_ba/seat_tests/
+open_spiel/python/games/mali_ba/rule_tests/
 
 # Editor workspace files
 *.code-workspace
