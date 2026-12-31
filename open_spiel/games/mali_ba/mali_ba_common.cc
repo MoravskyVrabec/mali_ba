@@ -26,9 +26,9 @@ void SetLogLevel(LogLevel level) {
 
 // Logging method we can call from Python
 void LogFromPython(LogLevel level, const std::string& message) {
-    // We call the core logging function, but pass "Python" and 0
+    // We call the core logging function, but pass "Py" and 0
     // for the file and line, as we don't have that info from the Python side.
-    LogMBCore(level, message, true, "Python", 0);
+    LogMBCore(level, message, true, "Py", 0);
 }
 
 // --- Definition of the LogMBCore function ---

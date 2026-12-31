@@ -12,7 +12,7 @@ from datetime import datetime
 # ── regex patterns ────────────────────────────────────────────────────────────
 
 RE_FINISHED = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] (Heuristic )?Actor (\d+), Game (\d+): '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] (Heuristic )?Actor (\d+), Game (\d+): '
     r'FINISHED in (\d+) moves\. '
     r'(?:heuristic_weight=[\d.]+\. )?'
     r'Winner: ([^.]+)\. Reason: \'([^\']+)\'\. '
@@ -20,19 +20,19 @@ RE_FINISHED = re.compile(
     r'(?:\.? ?Intermediate Rewards: \[([^\]]+)\], Rewarded Steps: (\d+))?'
 )
 RE_RECEIVED = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] LEARNER \((Bootstrap|MCTS)\) RECEIVED GAME '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] LEARNER \((Bootstrap|MCTS)\) RECEIVED GAME '
     r'#(\d+)/(\d+)\. Length: (\d+) moves\. Returns: \[([^\]]+)\]'
 )
 RE_LOSS = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Training: Total Loss=([\d.]+) '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Training: Total Loss=([\d.]+) '
     r'\(Policy=([\d.]+), Value=([\d.]+)\)'
 )
 RE_AUX_LOSS = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Training: Aux losses: win_type CE=([\d.]+) '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Training: Aux losses: win_type CE=([\d.]+) '
     r'\(acc ([\d.]+), always-majority ([\d.]+)\), moves_left MSE=([\d.]+), rows (\d+)/(\d+)'
 )
 RE_AUX_ROUTE = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Training: Aux route: MSE=([\d.]+) '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Training: Aux route: MSE=([\d.]+) '
     r'\(always-mean ([\d.]+)\), mean abs error ([\d.]+) build steps, rows (\d+)/(\d+)'
 )
 RE_POLICY_FIT = re.compile(
@@ -54,7 +54,7 @@ RE_POLICY_ROWS = re.compile(
     r'Training: Policy rows used: (\d+)/(\d+)'
 )
 RE_BUFFER_STATE = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Trainer processed \d+ new experiences\. '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Trainer processed \d+ new experiences\. '
     r'Bootstrap: (\d+)\s+MCTS-(?:natural|timeout): (\d+)\s+MCTS-nearwin: (\d+)'
     r'(?:\s+MCTS-raregoods: (\d+))?'
     r'(?:\s+MCTS-timbuktu: (\d+))?'
@@ -62,44 +62,44 @@ RE_BUFFER_STATE = re.compile(
 # Logs before 2026-10-01 say "MCTS-natural" for what is now the timeout pool (which
 # then also held Timbuktu wins); later logs say "MCTS-timeout" and add "MCTS-timbuktu".
 RE_HEURISTIC_GUIDANCE = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Actor (\d+), Game (\d+): '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): '
     r'heuristic_guidance_weight=([\d.]+)'
 )
 RE_TRAINER_LOSS = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Trainer: Training successful, loss = ([\d.]+)'
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Trainer: Training successful, loss = ([\d.]+)'
 )
 RE_ADAPTIVE_FRACTION = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Adaptive fraction: .*?mcts_fraction \u2192 ([\d.]+)'
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Adaptive fraction: .*?mcts_fraction \u2192 ([\d.]+)'
 )
 RE_TOP_ACTION = re.compile(
     r"MCTS top visits: \['([^:]+): \d+ visits'"
 )
 RE_EARLY_TERM_REASON = re.compile(
-    r'\d{8}-\d{6} \[INFO\] \[Python:0\] Actor (\d+), Game (\d+), Move (\d+): '
+    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+), Move (\d+): '
     r'Early termination — (.+)\.'
 )
 RE_EARLY_TERM_DISCARDED = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Actor (\d+), Game (\d+): '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): '
     r'Discarded after (\d+) moves \(early termination\)\.'
 )
 RE_NO_KILL_GAME = re.compile(
-    r'\d{8}-\d{6} \[INFO\] \[Python:0\] Actor (\d+), Game (\d+): '
+    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): '
     r'NO-KILL game \(thresh=([\d.]+)\)\.'
 )
 RE_NO_KILL_WOULD = re.compile(
-    r'\d{8}-\d{6} \[INFO\] \[Python:0\] Actor (\d+), Game (\d+), Move (\d+): '
+    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+), Move (\d+): '
     r'NO-KILL — would have terminated: (.+)\.'
 )
 RE_OVERSAMPLE_THRESH = re.compile(
     r'Oversampling threshold set to (\d+)|Oversampling disabled'
 )
 RE_SEARCH_COST = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Python:0\] Actor (\d+), Game (\d+): SEARCH COST — '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): SEARCH COST — '
     r'moves=(\d+) \(full=(\d+), fast=(\d+)\) sims=(\d+) '
     r'nn_evals=(\d+) cache_hits=(\d+) hit_rate=([\d.]+)'
 )
 RE_VALUE_CHECK = re.compile(
-    r'\[Python:\d+\] Actor (\d+), Game (\d+), Move (\d+): '
+    r'\[Py(?:thon)?:\d+\] Actor (\d+), Game (\d+), Move (\d+): '
     r'Value check: \[([^\]]+)\] '
     r'\((?:thresh=([-\d.]+)(?:, (?:exempt=(\w+)|(clear winner)))?|monitoring)\)'
 )
