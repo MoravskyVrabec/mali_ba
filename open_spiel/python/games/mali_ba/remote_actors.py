@@ -148,13 +148,17 @@ def main():
                              'which is essentially all of self-play cost.')
     parser.add_argument('--inference_max_batch', type=int, default=32,
                         help='Largest batch the inference server assembles (default 32).')
+    parser.add_argument('--inference_servers', type=int, default=1,
+                        help='How many inference server processes share the GPU (default 1). '
+                             'Each serves an equal share of the actors and takes its own '
+                             '--inference_vram_mb.')
     parser.add_argument('--inference_cpus', type=str, default='auto',
                         help="CPUs to pin the inference server to: 'auto' (default: "
                              "performance cores on an Intel hybrid CPU, or the large-L3 cores "
                              "on a split-cache Ryzen; otherwise unpinned), 'none', or a list "
                              "like '0-15'.")
     parser.add_argument('--inference_vram_mb', type=int, default=4096,
-                        help='VRAM cap for the inference server (default 4096 MB).')
+                        help='VRAM cap for each inference server (default 4096 MB).')
     parser.add_argument('--cpu_only', action='store_true',
                         help='Force CPU-only TF even if a GPU is present')
     parser.add_argument('--watchdog_minutes', type=float, default=20.0,
@@ -311,7 +315,7 @@ def main():
     if args.inference_server:
         try:
             import pyspiel
-            from inference_server import InferenceArena, server_loop, STOP as INF_STOP
+            from inference_server import InferenceArena, start_servers, STOP as INF_STOP
             _g = pyspiel.load_game(config['game_name'], initial_game_params)
             _shape = _g.observation_tensor_shape()
             _obs = 1
@@ -320,20 +324,14 @@ def main():
             _n_slots = max(1, args.num_actors) + 4
             inference_arena = InferenceArena(_n_slots, _obs,
                                              _g.num_distinct_actions(), _g.num_players())
-            inference_weights_queue = mp.Queue()
             inference_stop = mp.Event()
-            inference_server_proc = mp.Process(
-                target=server_loop,
-                args=(inference_arena, _shape, initial_game_params,
-                      inference_weights_queue, inference_stop),
-                kwargs=dict(max_batch=args.inference_max_batch,
-                            gpu_memory_limit_mb=args.inference_vram_mb,
-                            log_every=300,
-                            cpus=args.inference_cpus),
-                # daemon so a killed worker cannot leave the server orphaned and
-                # still holding VRAM.
-                daemon=True)
-            inference_server_proc.start()
+            inference_server_proc, inference_weights_queue = start_servers(
+                inference_arena, _shape, initial_game_params, inference_stop,
+                n_servers=args.inference_servers,
+                max_batch=args.inference_max_batch,
+                gpu_memory_limit_mb=args.inference_vram_mb,
+                log_every=300,
+                cpus=args.inference_cpus)
             # The server sets gpu_ok as soon as it confirms a GPU, before any
             # weights arrive. If it does not, it has refused to serve (a batched
             # CPU server is far slower than per-actor inference), so drop the arena
@@ -352,9 +350,10 @@ def main():
                 inference_server_proc = None
             else:
                 inference_free_slots = list(range(_n_slots))
-                print(f"[Remote] Inference server started (slots={_n_slots}, "
+                print(f"[Remote] Inference server started "
+                      f"(servers={inference_arena.n_servers}, slots={_n_slots}, "
                       f"max_batch={args.inference_max_batch}, "
-                      f"vram_cap={args.inference_vram_mb}MB). Waiting for the first "
+                      f"vram_cap={args.inference_vram_mb}MB each). Waiting for the first "
                       f"actor's weights...", flush=True)
         except Exception as e:
             print(f"[Remote] ERROR: could not start inference server ({e}). "
