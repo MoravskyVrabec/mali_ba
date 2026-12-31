@@ -1,5 +1,28 @@
 # Mali-Ba to-do
 
+## Next run after E001-010: change what the buffer feeds the network (added 2026-12-30)
+
+In the ini since 30 December, 17:56, after E001-010 was stopped; Rob chose 0.98 instead of 0.95
+(2,000 bootstrap positions kept) and starting goods 0,1,1. First used by the run after E001-010:
+
+    mcts_buffer_fraction = 0.98
+    near_win_pool_fraction = 0.08
+    replace_bootstrap_with_mcts = false
+
+- **Why shrink the bootstrap pool (0.80 -> 0.98):** its 20,000 positions are heuristic wins
+  from the start of E001 (26 December), played under the old finish rule and starting goods.
+  They fill 20% of every batch and are never replaced; each has been used roughly 20 times or
+  more (estimated from run lengths). Self-play now wins about 45% of its games before the cap.
+- **Why swap the timeout pools (near wins 2% -> 8%, ordinary 8% -> 2%, which is the
+  remainder):** 93% of E001-009's timeouts counted as near wins, but that pool holds 1,600
+  positions (about 100 games), so each position was used about 0.1 times. Ordinary timeouts
+  are rare: each is used about 6 times, and on 30 December about a third of that pool still
+  came from E001-008 (old finish rule).
+- **Why `replace_bootstrap_with_mcts` stays false:** it only moves positions out of the
+  ordinary timeout pool. Wins would never move across, timeouts would grow from about 9% to
+  nearly 30% of training, and replacing the pool would take about 57 hours.
+- **Untested.** Play the result against E001-010 with `ab_eval.py`.
+
 ## Finish rule: test "one last turn each" (added 2026-12-29)
 
 Under `end_game_finish_round = true` seat 3 wins about 95% of the games it ends (nobody

@@ -2721,6 +2721,9 @@ if __name__ == "__main__":
     parser.set_defaults(inference_server=None)
     parser.add_argument('--inference_max_batch', type=int, default=None,
                         help="Maximum batch the inference server assembles. Overrides ini.")
+    parser.add_argument('--oversample_threshold', type=int, default=None,
+                        help="Insert self-play wins shorter than this many moves into the "
+                             "buffer 3 times. 0 (default) = off. Overrides ini.")
     parser.add_argument('--inference_servers', type=int, default=None,
                         help="How many inference server processes share the GPU; each serves "
                              "an equal share of the actors and takes 4 GB of VRAM. Overrides ini.")
@@ -2949,6 +2952,9 @@ if __name__ == "__main__":
         parsed_args.inference_server = _ini_bool('inference_server', False)
     if parsed_args.inference_max_batch is None:
         parsed_args.inference_max_batch = _ini_int('inference_max_batch', 32)
+    if parsed_args.oversample_threshold is None:
+        parsed_args.oversample_threshold = _ini_int('oversample_threshold', 0)
+    parsed_args.oversample_threshold = max(0, parsed_args.oversample_threshold)
     if parsed_args.inference_servers is None:
         parsed_args.inference_servers = _ini_int('inference_servers', 1)
     if parsed_args.inference_cpus is None:
@@ -3093,18 +3099,6 @@ if __name__ == "__main__":
         print(f'  aux targets                 : off')
     print(f'  job_timeout_hours           : {parsed_args.job_timeout_hours}')
     print()
-
-    try:
-        raw = input('Oversampling threshold? [0] for none, default [350]: ').strip()
-        if raw == '':
-            parsed_args.oversample_threshold = 350
-        elif raw == '0':
-            parsed_args.oversample_threshold = 0
-        else:
-            val = int(raw)
-            parsed_args.oversample_threshold = val if val > 0 else 350
-    except (ValueError, EOFError):
-        parsed_args.oversample_threshold = 350
 
     ot = parsed_args.oversample_threshold
     if ot > 0:
