@@ -74,7 +74,8 @@ class NetworkBot:
     kind = "network"
 
     def __init__(self, game, weights, sims=DEFAULT_SIMS, uct_c=DEFAULT_UCT_C,
-                 mover_relative=True, heuristic_weight=0.0, cache_size=20000):
+                 mover_relative=True, heuristic_weight=0.0, cache_size=20000,
+                 end_search=False):
         from open_spiel.python.algorithms import mcts
         from mali_ba.training_utils import AlphaZeroEvaluator
         pm, vm = _load_models(weights, game)
@@ -84,7 +85,7 @@ class NetworkBot:
         self.mover_relative = mover_relative
         self._ev = AlphaZeroEvaluator(game, pm, vm, heuristic_guidance_weight=heuristic_weight,
                                       cache_size=cache_size, blend_normalized=True,
-                                      mover_relative=mover_relative)
+                                      mover_relative=mover_relative, end_search=end_search)
         self._bot = mcts.MCTSBot(game=game, uct_c=uct_c, max_simulations=self.sims,
                                  evaluator=self._ev, solve=False, dirichlet_noise=None,
                                  child_selection_fn=mcts.SearchNode.puct_value,
@@ -102,18 +103,20 @@ class NetworkBot:
         if self.mover_relative:
             # One view for the whole search: the searching seat is slot 0 at every node.
             self._ev.set_relabel_seat(state.current_player())
+        self._ev.set_search_root(state)
         root = self._bot.mcts_search(state)
         return max(root.children, key=lambda c: c.explore_count).action
 
 
 def make_bot(game, spec):
     """spec: {"type": "heuristic"} or {"type": "network", "weights": path,
-    "sims": 300, "uct_c": 0.5, "mover_relative": true}."""
+    "sims": 300, "uct_c": 0.5, "mover_relative": true, "end_search": false}."""
     t = spec.get("type")
     if t == "heuristic":
         return HeuristicBot(game)
     if t == "network":
         return NetworkBot(game, spec["weights"], sims=spec.get("sims", DEFAULT_SIMS),
                           uct_c=spec.get("uct_c", DEFAULT_UCT_C),
-                          mover_relative=spec.get("mover_relative", True))
+                          mover_relative=spec.get("mover_relative", True),
+                          end_search=spec.get("end_search", False))
     raise ValueError(f"unknown bot type: {t!r}")

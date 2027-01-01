@@ -783,7 +783,8 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                                        blend_normalized=getattr(args, 'guidance_blend_normalized', False),
                                        mover_relative=(getattr(args, 'mover_relative_obs', False)
                                                        and not _teacher_mode),
-                                       seat_relabel=_teacher_mode)
+                                       seat_relabel=_teacher_mode,
+                                       end_search=getattr(args, 'search_end_of_game', False))
         # mover_relative_obs: the stored observations and the actor's own value checks
         # use the same mover-relative view as the search (training_utils.MoverRelative).
         _mrel = (MoverRelative(game.observation_tensor_shape()[0], game.num_players())
@@ -1159,6 +1160,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                     # as player 0 -- the teacher's frame, and for a mover-relative network
                     # the training frame at the root (see AlphaZeroEvaluator).
                     evaluator.set_relabel_seat(player)
+                evaluator.set_search_root(state)
                 root = bot.mcts_search(state)
             except Exception as e:
                 import traceback
@@ -1330,7 +1332,9 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                     # pruned (search_sharpness on D025: 99% kept, entropy unchanged);
                     # the clean prior removes the visits only the noise justified
                     # (96% kept, target entropy 91% -> 89% of uniform at uct_c 2.0).
-                    _clean_prior = dict(evaluator.prior(state)) if bot._dirichlet_noise else None
+                    # base_prior: also leaves out the raised prior of a game-ending move
+                    # (search_end_of_game); it keeps the visits its value earned.
+                    _clean_prior = dict(evaluator.base_prior(state)) if bot._dirichlet_noise else None
                     _target_visits = prune_policy_target(root, bot.uct_c, priors=_clean_prior)
                     _prune_raw += sum(c.explore_count for c in root.children)
                     _prune_kept += sum(_target_visits.values())
@@ -2033,6 +2037,7 @@ def main(args):
             'playout_cap_fast_greedy':             getattr(args, 'playout_cap_fast_greedy', False),
             'policy_target_pruning':               getattr(args, 'policy_target_pruning', False),
             'mover_relative_obs':                  getattr(args, 'mover_relative_obs', False),
+            'search_end_of_game':                  getattr(args, 'search_end_of_game', False),
             'selfplay_temp_moves':                 getattr(args, 'selfplay_temp_moves', 150),
             'selfplay_temp_early':                 getattr(args, 'selfplay_temp_early', 1.0),
             'selfplay_temp_late':                  getattr(args, 'selfplay_temp_late', 0.5),
@@ -2978,6 +2983,7 @@ if __name__ == "__main__":
     # Self-play move selection (ini only). Defaults are the pre-2026-10-12 behaviour.
     parsed_args.playout_cap_fast_greedy = _ini_bool('playout_cap_fast_greedy', False)
     parsed_args.policy_target_pruning = _ini_bool('policy_target_pruning', False)
+    parsed_args.search_end_of_game = _ini_bool('search_end_of_game', False)
     parsed_args.selfplay_temp_moves = _ini_int('selfplay_temp_moves', 150)
     parsed_args.selfplay_temp_early = _ini_float('selfplay_temp_early', 1.0)
     parsed_args.selfplay_temp_late = _ini_float('selfplay_temp_late', 0.5)
@@ -3077,6 +3083,7 @@ if __name__ == "__main__":
     print(f'  min_buffer_to_train         : {parsed_args.min_buffer_to_train:,}'
           f'{" (train from the first batch)" if parsed_args.min_buffer_to_train <= 0 else ""}')
     print(f'  policy-target pruning       : {"on" if parsed_args.policy_target_pruning else "off"}')
+    print(f'  end-of-game search          : {"on" if parsed_args.search_end_of_game else "off"}')
     print(f'  self-play network           : '
           f'{"fixed teacher " + parsed_args.selfplay_teacher_weights + " (per-search seat relabel)" if parsed_args.selfplay_teacher_weights else "the weights being trained"}')
     print(f'  observation frame           : '
