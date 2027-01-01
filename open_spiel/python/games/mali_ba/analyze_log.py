@@ -2704,6 +2704,11 @@ def main():
                         help='Also show the self-play search-cost chart (throughput, not learning)')
     parser.add_argument('--show-early-terminations', action='store_true', default=False,
                         help='Include the EARLY TERMINATIONS section (long; off by default)')
+    parser.add_argument('--game-stats', type=int, nargs='?', const=300, default=0, metavar='N',
+                        help='Also replay the last N desktop games (300 if no number is given) '
+                             'and report how they played out: length, endings, dry boards, '
+                             'paying with goods, scoring. --compare logs get a column each. '
+                             'Put it after the log file name.')
     args = parser.parse_args()
 
     print(f'Parsing {args.log_file} ...')
@@ -2713,6 +2718,17 @@ def main():
     print_value_calibration(data)
     print()
     csv_path = write_value_check_csv(data, args.log_file, ssh_password=args.ssh_password)
+
+    if args.game_stats > 0:
+        # Its own process: it needs pyspiel, which the rest of this script does not.
+        import subprocess
+        section('HOW THE GAMES PLAY OUT')
+        sys.stdout.flush()
+        tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools', 'game_report.py')
+        done = subprocess.run([sys.executable, tool, args.log_file, *args.compare,
+                               '--games', str(args.game_stats)])
+        if done.returncode:
+            print('  The game report failed (see above); the rest of this analysis is unaffected.')
 
     print()
     print_pin_command(args.log_file)
