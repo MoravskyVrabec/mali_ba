@@ -644,14 +644,20 @@ class AlphaZeroEvaluator:
 
     def __init__(self, game, policy_model, value_model, heuristic_guidance_weight=0.40,
                  cache_size=8192, client=None, blend_normalized=False, seat_relabel=False,
-                 mover_relative=False, end_search=False):
+                 mover_relative=False, end_search=False, points_weight=0.0):
         self._game = game
         # end_search: value triggered endings from the scores, and make sure the search
         # tries the best game-ending move at the root (see END_SCORE_MODEL). Needs
         # set_search_root() before each search for the second part.
         self._end_search = bool(end_search)
         self._loss_return = (float(game.get_training_parameters().loss_penalty)
-                             if self._end_search else 0.0)
+                             if self._end_search or points_weight else 0.0)
+        # points_weight: share of a position's value taken from the current scores
+        # (points_values), the rest from the network. 0 = network only.
+        if not 0.0 <= points_weight <= 1.0:
+            raise ValueError(f"points_weight must be between 0 and 1, not {points_weight}")
+        self._points_weight = float(points_weight)
+        self._setup_moves = _count_setup_moves(game) if self._points_weight else 0
         self._root_key = None
         self._root_end_move = None
         # mover_relative (training mode, ini mover_relative_obs; see MoverRelative): the
@@ -847,7 +853,15 @@ class AlphaZeroEvaluator:
             values = triggered_end_values(state, self._loss_return)
             if values is not None:
                 return values
-        return self._entry(state)[0]
+        entry = self._entry(state)
+        w = self._points_weight
+        if not w or state.current_player() < 0:
+            return entry[0]
+        if len(entry) == 3:   # not worked out yet for this position
+            points = points_values(state, len(state.history()) - self._setup_moves,
+                                   self._loss_return)
+            entry.append(((1.0 - w) * np.asarray(entry[0]) + w * points).astype(np.float32))
+        return entry[3]
 
     def prior(self, state):
         """Prior for the search: base_prior(), with the best game-ending move at the
@@ -941,13 +955,54 @@ def triggered_end_values(state, loss_return):
     if to_go == 0:
         return None
     scale, bonus = END_SCORE_MODEL[min(to_go, max(END_SCORE_MODEL))]
-    z = np.array([float(x) for x in _SCORE_TOTAL.findall(ms.get_score_breakdown_string())])
-    if len(z) != n:
-        raise RuntimeError("could not read the scores from get_score_breakdown_string()")
+    z = _scores(ms, n)
     for k in range(to_go):
         z[(mover + k) % n] += bonus
     z = np.exp((z - z.max()) / scale)
     return (loss_return + (1.0 - loss_return) * z / z.sum()).astype(np.float32)
+
+
+# Value from the points (2027-01-01, ini search_points_weight). In E001-013 the player
+# leading on points went on to win more often than the value head's favourite (70% against
+# 62% of decided games, same positions). Expected return of player i =
+#     loss + A * softmax(scores / scale)[i],
+#     scale = exp(a0 + a1*t),  A = b0 + b1*t + b2*t^2,  t = moves played / 500
+# A lead means more the later it is: scale 235 points at the start, 40 at move 250, 7 at
+# move 500. A covers games that reach the move limit, where the leader gets only 0.1.
+# Fitted on 1,200 E001-013 games. Squared error on games left out of the fit, from move
+# 200 on: 0.202, network 0.294, 70/30 mix of the two 0.204. Refit if the scoring, the
+# ending rules, the returns or the move limit change.
+POINTS_SCALE = (5.462, -3.533)
+POINTS_RANGE = (1.259, -0.095, -0.377)
+
+
+def _count_setup_moves(game):
+    """Entries in a state's history before the first move of the main phase."""
+    state = game.new_initial_state()
+    play = pyspiel.mali_ba.Phase.PLAY
+    while (state.is_chance_node()
+           or pyspiel.mali_ba.downcast_state(state).current_phase() != play):
+        state.apply_action(state.chance_outcomes()[0][0] if state.is_chance_node()
+                           else state.legal_actions()[0])
+    return len(state.history())
+
+
+def _scores(mali_ba_state, n):
+    z = np.array([float(x) for x in
+                  _SCORE_TOTAL.findall(mali_ba_state.get_score_breakdown_string())])
+    if len(z) != n:
+        raise RuntimeError("could not read the scores from get_score_breakdown_string()")
+    return z
+
+
+def points_values(state, moves_played, loss_return):
+    """Expected returns per player from the current scores and how far on the game is."""
+    t = moves_played / 500.0
+    z = _scores(pyspiel.mali_ba.downcast_state(state), state.num_players())
+    p = np.exp((z - z.max()) / np.exp(POINTS_SCALE[0] + POINTS_SCALE[1] * t))
+    spread = min(1.0 - loss_return, max(0.3, POINTS_RANGE[0] + POINTS_RANGE[1] * t
+                                        + POINTS_RANGE[2] * t * t))
+    return loss_return + spread * p / p.sum()
 
 
 # ** Accept num_players to build the correct output shape **

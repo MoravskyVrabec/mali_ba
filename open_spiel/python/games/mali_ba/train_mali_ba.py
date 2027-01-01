@@ -784,7 +784,8 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                                        mover_relative=(getattr(args, 'mover_relative_obs', False)
                                                        and not _teacher_mode),
                                        seat_relabel=_teacher_mode,
-                                       end_search=getattr(args, 'search_end_of_game', False))
+                                       end_search=getattr(args, 'search_end_of_game', False),
+                                       points_weight=getattr(args, 'search_points_weight', 0.0))
         # mover_relative_obs: the stored observations and the actor's own value checks
         # use the same mover-relative view as the search (training_utils.MoverRelative).
         _mrel = (MoverRelative(game.observation_tensor_shape()[0], game.num_players())
@@ -2038,6 +2039,7 @@ def main(args):
             'policy_target_pruning':               getattr(args, 'policy_target_pruning', False),
             'mover_relative_obs':                  getattr(args, 'mover_relative_obs', False),
             'search_end_of_game':                  getattr(args, 'search_end_of_game', False),
+            'search_points_weight':                getattr(args, 'search_points_weight', 0.0),
             'selfplay_temp_moves':                 getattr(args, 'selfplay_temp_moves', 150),
             'selfplay_temp_early':                 getattr(args, 'selfplay_temp_early', 1.0),
             'selfplay_temp_late':                  getattr(args, 'selfplay_temp_late', 0.5),
@@ -2984,6 +2986,7 @@ if __name__ == "__main__":
     parsed_args.playout_cap_fast_greedy = _ini_bool('playout_cap_fast_greedy', False)
     parsed_args.policy_target_pruning = _ini_bool('policy_target_pruning', False)
     parsed_args.search_end_of_game = _ini_bool('search_end_of_game', False)
+    parsed_args.search_points_weight = _ini_float('search_points_weight', 0.0)
     parsed_args.selfplay_temp_moves = _ini_int('selfplay_temp_moves', 150)
     parsed_args.selfplay_temp_early = _ini_float('selfplay_temp_early', 1.0)
     parsed_args.selfplay_temp_late = _ini_float('selfplay_temp_late', 0.5)
@@ -3084,6 +3087,7 @@ if __name__ == "__main__":
           f'{" (train from the first batch)" if parsed_args.min_buffer_to_train <= 0 else ""}')
     print(f'  policy-target pruning       : {"on" if parsed_args.policy_target_pruning else "off"}')
     print(f'  end-of-game search          : {"on" if parsed_args.search_end_of_game else "off"}')
+    print(f'  points share of values      : {parsed_args.search_points_weight:g}')
     print(f'  self-play network           : '
           f'{"fixed teacher " + parsed_args.selfplay_teacher_weights + " (per-search seat relabel)" if parsed_args.selfplay_teacher_weights else "the weights being trained"}')
     print(f'  observation frame           : '
