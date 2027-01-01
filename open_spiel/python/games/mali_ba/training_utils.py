@@ -4,6 +4,7 @@ import tensorflow as tf
 from tensorflow.keras import layers, models
 import numpy as np
 import collections
+import re
 import os
 import random
 # Import pyspiel here so all classes and functions in this file can see it.
@@ -643,8 +644,16 @@ class AlphaZeroEvaluator:
 
     def __init__(self, game, policy_model, value_model, heuristic_guidance_weight=0.40,
                  cache_size=8192, client=None, blend_normalized=False, seat_relabel=False,
-                 mover_relative=False):
+                 mover_relative=False, end_search=False):
         self._game = game
+        # end_search: value triggered endings from the scores, and make sure the search
+        # tries the best game-ending move at the root (see END_SCORE_MODEL). Needs
+        # set_search_root() before each search for the second part.
+        self._end_search = bool(end_search)
+        self._loss_return = (float(game.get_training_parameters().loss_penalty)
+                             if self._end_search else 0.0)
+        self._root_key = None
+        self._root_end_move = None
         # mover_relative (training mode, ini mover_relative_obs; see MoverRelative): the
         # network was trained on positions shown from the player to move's point of view.
         # It is searched with ONE view per search: the searching player (the mover at
@@ -793,6 +802,33 @@ class AlphaZeroEvaluator:
         if self._seat_relabel is not None and seat >= 0:
             self._relabel_shift = int(seat)
 
+    def set_search_root(self, state):
+        """The position about to be searched: finds its best game-ending move, whose prior
+        is then raised to END_MOVE_PRIOR. Does nothing unless end_search is on."""
+        if not self._end_search:
+            return
+        self._root_key = tuple(state.history())
+        self._root_end_move = self._best_end_move(state)
+
+    def _best_end_move(self, state):
+        """The legal move that ends the game with the best expected return for the player
+        to move, or None if no move ends it (or the end is already triggered)."""
+        me = state.current_player()
+        if (me < 0 or state.is_terminal() or
+                pyspiel.mali_ba.downcast_state(state).get_game_end_triggering_player() >= 0):
+            return None
+        best, best_value = None, -np.inf
+        for action in state.legal_actions():
+            child = state.clone()
+            child.apply_action(action)
+            if pyspiel.mali_ba.downcast_state(child).get_game_end_triggering_player() < 0:
+                continue
+            values = (child.returns() if child.is_terminal()
+                      else triggered_end_values(child, self._loss_return))
+            if values is not None and values[me] > best_value:
+                best, best_value = action, values[me]
+        return best
+
     def _relabel_obs(self, flat, cp):
         """Observation with seat cp shown as player 0 (see seat_relabel)."""
         planes = np.asarray(flat, dtype=np.float32).reshape(self._shape[0], -1)
@@ -807,9 +843,27 @@ class AlphaZeroEvaluator:
     def evaluate(self, state):
         if state.is_terminal():
             return np.array(state.returns(), dtype=np.float32)
+        if self._end_search:
+            values = triggered_end_values(state, self._loss_return)
+            if values is not None:
+                return values
         return self._entry(state)[0]
 
     def prior(self, state):
+        """Prior for the search: base_prior(), with the best game-ending move at the
+        search root raised to END_MOVE_PRIOR when end_search is on."""
+        legal_policy = self.base_prior(state)
+        move = self._root_end_move
+        if move is None or tuple(state.history()) != self._root_key:
+            return legal_policy
+        p = dict(legal_policy)[move]
+        if p >= END_MOVE_PRIOR:
+            return legal_policy
+        scale = (1.0 - END_MOVE_PRIOR) / (1.0 - p)
+        return [(a, END_MOVE_PRIOR if a == move else q * scale) for a, q in legal_policy]
+
+    def base_prior(self, state):
+        """The network's policy over the legal moves, mixed with the heuristic's."""
         if state.is_terminal():
             return []
 
@@ -856,6 +910,44 @@ class AlphaZeroEvaluator:
         entry[1] = None
         entry[2] = legal_policy
         return list(legal_policy)
+
+
+# End-of-game search (2026-12-31, ini search_end_of_game). Self-play passed up winning
+# Timbuktu finishes: with a 20+ point lead and the finish on offer, E001-011 took another
+# move in 68 test positions and won 50% of those games; made to finish, it won 91%. The
+# policy gave the finishing routes ~1%, so a 300-sim search mostly never tried one, and
+# the observation does not show that the end has been triggered, so the value did not move.
+#
+# Once the end is triggered each other player has one turn left and the score leader
+# wins, so the scores say more than the network: squared error of the predicted returns
+# 0.112 against 0.395 with two turns to go, 0.060 against 0.389 with one (held-out half of
+# 717 E001-011 games). Chance of winning = softmax((score + bonus if the player still
+# has a turn) / scale), by number of turns to go. Fitted with end_game_last_turn_each on
+# and the 0.9E01 rules; refit if scoring or the ending rule changes.
+END_SCORE_MODEL = {1: (3.5, 11.3), 2: (5.2, 9.6)}   # turns to go: (scale, bonus), points
+END_MOVE_PRIOR = 0.25   # least prior share of the best game-ending move at the root
+_SCORE_TOTAL = re.compile(r"TOTAL:\s+(-?\d+(?:\.\d+)?)")
+
+
+def triggered_end_values(state, loss_return):
+    """Expected returns per player once the end of the game has been triggered, from the
+    current scores; None if it hasn't been (or at a chance node). A win returns 1."""
+    ms = pyspiel.mali_ba.downcast_state(state)
+    trigger, mover = ms.get_game_end_triggering_player(), state.current_player()
+    if trigger < 0 or mover < 0:
+        return None
+    n = state.num_players()
+    to_go = (trigger - mover) % n
+    if to_go == 0:
+        return None
+    scale, bonus = END_SCORE_MODEL[min(to_go, max(END_SCORE_MODEL))]
+    z = np.array([float(x) for x in _SCORE_TOTAL.findall(ms.get_score_breakdown_string())])
+    if len(z) != n:
+        raise RuntimeError("could not read the scores from get_score_breakdown_string()")
+    for k in range(to_go):
+        z[(mover + k) % n] += bonus
+    z = np.exp((z - z.max()) / scale)
+    return (loss_return + (1.0 - loss_return) * z / z.sum()).astype(np.float32)
 
 
 # ** Accept num_players to build the correct output shape **

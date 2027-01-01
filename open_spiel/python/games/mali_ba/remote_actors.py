@@ -226,7 +226,7 @@ def main():
     # the desktop's startup printout. (A server older than 2026-10-15 sends no blend,
     # frame or pruning setting, and they print as "not sent".)
     for _k in ('heuristic_guidance_weight', 'guidance_blend_normalized', 'mover_relative_obs',
-               'policy_target_pruning', 'selfplay_temp_moves', 'selfplay_temp_late',
+               'policy_target_pruning', 'search_end_of_game', 'selfplay_temp_moves', 'selfplay_temp_late',
                'playout_cap_fast_greedy', 'aux_targets', 'aux_route_target'):
         print(f"  {_k + ':':<26} {config.get(_k, 'not sent')}")
     print(f"  ({len(config)} settings received)")
