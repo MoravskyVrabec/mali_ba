@@ -109,7 +109,8 @@ def board_config(game, config_file=None):
         "regions": regions,
         # What the route chooser checks a route against, and its marker shapes.
         "route_rules": route_rules_from_ini(config_file or ""),
-        # How goods make sets: {"max_kinds", "sets_scored", "include_rare"} (goods.py)
+        # How goods make sets: {"max_kinds", "sets_scored", "include_rare",
+        # "points" for 1, 2, ... kinds, "points_more" per kind past that list} (goods.py)
         "set_rules": set_rules_from_ini(config_file or ""),
         # "ini" until the engine is built with its region bindings (5d65fc7); same regions
         "regions_source": source if regions else None,

@@ -566,6 +566,45 @@ namespace open_spiel
             if (rules_.set_max_kinds < 0 || rules_.sets_scored < 0)
                 SpielFatalError("set_max_kinds and sets_scored must be 0 (no limit) or more");
             rules_.sets_include_rare = get_effective_param("sets_include_rare", true);
+            {
+                // Points for a set of 1, 2, 3, ... types, and for each type past the list.
+                const std::string table = seat_list_param("score_unique_goods");
+                if (!table.empty()) {
+                    const std::vector<int> points = ParseIntVector(table);
+                    const size_t entries = std::count(table.begin(), table.end(), ',') + 1;
+                    if (points.size() != entries)
+                        SpielFatalError(absl::StrCat("score_unique_goods = ", table,
+                                                     ": must be whole numbers, e.g. 1,3,6,11"));
+                    rules_.score_unique_goods.clear();
+                    for (size_t i = 0; i < points.size(); ++i)
+                        rules_.score_unique_goods[static_cast<int>(i) + 1] = points[i];
+                }
+                rules_.score_unique_goods_bonus =
+                    get_effective_param("score_unique_goods_bonus", rules_.score_unique_goods_bonus);
+                // GoodsSetPoints makes the largest sets first, which is the best split only
+                // if each further type adds at least as much as the one before.
+                int last_points = 0, last_step = 0;
+                for (const auto& [size, points] : rules_.score_unique_goods) {
+                    if (points - last_points < last_step)
+                        SpielFatalError(absl::StrCat("score_unique_goods: type ", size, " adds ",
+                                                     points - last_points, " points, less than the ",
+                                                     last_step, " of the type before it"));
+                    last_step = points - last_points;
+                    last_points = points;
+                }
+                const int listed = static_cast<int>(rules_.score_unique_goods.size());
+                if ((rules_.set_max_kinds == 0 || rules_.set_max_kinds > listed) &&
+                    rules_.score_unique_goods_bonus < last_step)
+                    SpielFatalError(absl::StrCat("score_unique_goods_bonus = ", rules_.score_unique_goods_bonus,
+                                                 ": must be at least ", last_step,
+                                                 ", what the last type in score_unique_goods adds"));
+                std::string shown;
+                for (const auto& [size, points] : rules_.score_unique_goods)
+                    absl::StrAppend(&shown, size > 1 ? "," : "", points);
+                LOG_INFO("  set points by types: ", shown, " | each further type: ",
+                         rules_.score_unique_goods_bonus, " | most types: ", rules_.set_max_kinds,
+                         " | sets scored: ", rules_.sets_scored);
+            }
             rules_.end_game_trigger_bonus = get_effective_param("end_game_trigger_bonus", 0);
             rules_.main_play_start_seat = get_effective_param("main_play_start_seat", 0);
             rules_.block_consecutive_income = get_effective_param("block_consecutive_income", true);

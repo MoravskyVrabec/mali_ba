@@ -1065,11 +1065,15 @@ function renderDrawer() {
 //    A counter under each good picks how many to pay; Accept (Enter) checks the choice
 //    and sends it; Cancel (Esc) takes back the upgrade or post.
 // Set scoring as in play/goods.py (and the engine): points for a set of n kinds.
-const SET_POINTS = [0, 1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110];
-const setScore = n => n <= 0 ? 0 : n > 11 ? 110 + (n - 11) * 20 : SET_POINTS[n];
+const SET_POINTS = [1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110];   // the defaults
+const setScore = n => {
+  const r = setRules(), t = r.points;
+  return n <= 0 ? 0 : n > t.length ? t[t.length - 1] + (n - t.length) * r.points_more : t[n - 1];
+};
 // The set rules (board config set_rules, from the ini): most kinds in a set (0 = no
-// limit), how many of the best sets score (0 = all), and whether rare goods count.
-const setRules = () => Object.assign({max_kinds: 0, sets_scored: 0, include_rare: true}, (G && G.cfg && G.cfg.set_rules) || {});
+// limit), how many of the best sets score (0 = all), whether rare goods count, and the
+// points for 1, 2, ... kinds (points_more for each kind past the list).
+const setRules = () => Object.assign({max_kinds: 0, sets_scored: 0, include_rare: true, points: SET_POINTS, points_more: 20}, (G && G.cfg && G.cfg.set_rules) || {});
 function setSizes(counts) {         // the sizes of the sets that score, largest first (goods.py set_sizes)
   const r = setRules(), cs = Object.values(counts).filter(n => n > 0), total = cs.reduce((a, b) => a + b, 0);
   const n = r.sets_scored > 0 ? Math.min(r.sets_scored, total) : total, out = [];

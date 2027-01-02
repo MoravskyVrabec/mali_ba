@@ -1919,7 +1919,7 @@ class Client:
             if pay:
                 by = self.text("Your sets after paying the goods chosen.", x, by, self.small, DARK_GRAY) + 4
             size, slot = 76, 90
-            rows = [(f"Set {i + 1}", f"{len(m)} kind{'s' if len(m) > 1 else ''} · {set_score(len(m))} pts",
+            rows = [(f"Set {i + 1}", f"{len(m)} kind{'s' if len(m) > 1 else ''} · {set_score(len(m), srules)} pts",
                      sorted(m, key=lambda g: (by_name[g]["kind"] != "rare", g))) for i, m in enumerate(sets)]
             if extra:
                 rows.append(("Not scored", f"only {plural(srules['sets_scored'], 'set')} score" if srules["sets_scored"]

@@ -2251,9 +2251,10 @@ namespace open_spiel
             const int num_sets = rules.sets_scored > 0 ? std::min(rules.sets_scored, total_goods) : total_goods;
             auto points = [&rules](int size) {
                 if (size <= 0) return 0;
-                if (size >= 12) {
+                const int listed = rules.score_unique_goods.rbegin()->first;
+                if (size > listed) {
                     return rules.score_unique_goods.rbegin()->second
-                         + (size - 11) * rules.score_unique_goods_bonus;
+                         + (size - listed) * rules.score_unique_goods_bonus;
                 }
                 auto it = rules.score_unique_goods.find(size);
                 return it != rules.score_unique_goods.end() ? it->second : 0;

@@ -486,11 +486,12 @@ namespace open_spiel
       std::vector<int> score_longest_routes = {11, 7, 4};
       // Points for sets of unique resources (ALL goods: common + rare combined).
       // Key = number of distinct resource types held; value = pts for that set count.
+      // ini score_unique_goods (a list, from 1 type up) and score_unique_goods_bonus.
       std::map<int, int> score_unique_goods = {
         {1,1}, {2,3}, {3,6}, {4,11}, {5,19}, {6,30}, {7,45},
         {8,60}, {9,75}, {10,90}, {11,110}
       };
-      int score_unique_goods_bonus = 20; // additional pts for each set beyond 11
+      int score_unique_goods_bonus = 20; // additional pts for each type past the table
       // Sets of goods (0.9E01): at most set_max_kinds types in one set (0 = no limit,
       // 0.8D), only the best sets_scored sets score (0 = all, 0.8D), and whether rare
       // goods count (true, 0.8D). The player's goods are split into sets in the way

@@ -5,8 +5,8 @@ goods_summary() works from the board JSON alone (serialize()); it needs no engin
 calls, so it costs nothing per view. The set scoring mirrors the engine's
 (GoodsSetPoints, mali_ba_state_core.cc): common and rare goods count together (unless
 sets_include_rare = false); each set takes one of as many distinct goods as it can (at
-most set_max_kinds, if set) and scores its size (1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110
-points for 1-11 kinds, 20 more per kind after 11); only the best sets_scored sets count
+most set_max_kinds, if set) and scores its size (ini score_unique_goods; by default 1, 3, 6,
+11, 19, 30, 45, 60, 75, 90, 110 points for 1-11 kinds, 20 more per kind after 11); only the best sets_scored sets count
 (0 = all). play/test_goods checks it against the engine.
 
     {"seat": 0, "total": 9, "kinds": 6, "set_points": 44,
@@ -23,21 +23,25 @@ duplicate that only sits in a small set's top layer, more for the last of a kind
 import configparser
 import re
 
-SET_POINTS = {1: 1, 2: 3, 3: 6, 4: 11, 5: 19, 6: 30, 7: 45, 8: 60, 9: 75, 10: 90, 11: 110}
-SET_BONUS_PER_KIND = 20      # each kind beyond 11 in one set
+# The engine's default points for a set of 1, 2, 3, ... kinds (ini score_unique_goods).
+SET_POINTS = [1, 3, 6, 11, 19, 30, 45, 60, 75, 90, 110]
+SET_BONUS_PER_KIND = 20      # each kind past the list (ini score_unique_goods_bonus)
 
 
-def set_score(size):
+def set_score(size, rules=None):
+    r = rules or SET_RULES0
+    table = r.get("points") or SET_POINTS
     if size <= 0:
         return 0
-    if size > 11:
-        return SET_POINTS[11] + (size - 11) * SET_BONUS_PER_KIND
-    return SET_POINTS[size]
+    if size > len(table):
+        return table[-1] + (size - len(table)) * r.get("points_more", SET_BONUS_PER_KIND)
+    return table[size - 1]
 
 
 # The set rules ([Rules] in the ini; set_rules_from_ini). The defaults are the 0.8D rule:
-# no cap on kinds, every set scores, rare goods count.
-SET_RULES0 = {"max_kinds": 0, "sets_scored": 0, "include_rare": True}
+# no cap on kinds, every set scores, rare goods count, and the default points.
+SET_RULES0 = {"max_kinds": 0, "sets_scored": 0, "include_rare": True,
+              "points": SET_POINTS, "points_more": SET_BONUS_PER_KIND}
 
 
 def set_sizes(counts, rules=None):
@@ -83,7 +87,7 @@ def sets_of(counts, rules=None):
 
 
 def set_points(counts, rules=None):
-    return sum(set_score(s) for s in set_sizes(counts, rules))
+    return sum(set_score(s, rules) for s in set_sizes(counts, rules))
 
 
 def set_rules_from_ini(config_file):
@@ -106,8 +110,14 @@ def set_rules_from_ini(config_file):
             return max(0, int(get(key, "0")))
         except ValueError:
             return 0
+    try:
+        points = [int(v) for v in get("score_unique_goods", "").split(",") if v.strip()]
+        more = int(get("score_unique_goods_bonus", str(SET_BONUS_PER_KIND)))
+    except ValueError:             # the engine refuses to load such an ini
+        points, more = [], SET_BONUS_PER_KIND
     return {"max_kinds": num("set_max_kinds"), "sets_scored": num("sets_scored"),
-            "include_rare": get("sets_include_rare", "true").lower() != "false"}
+            "include_rare": get("sets_include_rare", "true").lower() != "false",
+            "points": points or SET_POINTS, "points_more": more}
 
 
 def read_rules(config_file):
@@ -270,7 +280,7 @@ class GoodsSummarizer:
             "total": sum(held.values()),
             "kinds": len(held),
             "set_points": points,
-            "sets": [{"size": s, "points": set_score(s)} for s in set_sizes(counts, sr)],
+            "sets": [{"size": s, "points": set_score(s, sr)} for s in set_sizes(counts, sr)],
             "goods": goods,
             "regions": {"have": len(rare_by_region), "needed": self.rules.get("regions_needed"),
                         "list": [{"id": r["id"], "name": r["name"], "have": r["id"] in rare_by_region,

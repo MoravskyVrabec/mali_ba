@@ -12,8 +12,9 @@
   D. Staged upgrades with too few meeples around: the goods paid for the missing
      meeples (2 common goods or 1 rare good each, or all goods when too few).
   E. Staged goods: the engine's set points for holdings where the cap on kinds leaves
-     goods for further sets (ten single goods, cap 8: sets of 8 and 2 = 63), and the
-     rules document's example (90).
+     goods for further sets (ten single goods, cap 8: sets of 8 and 2 = 63), the
+     rules document's example (90), and other points from the ini
+     (score_unique_goods, score_unique_goods_bonus).
 
 Run from the open_spiel directory (after building):
   PYTHONPATH=build/python:open_spiel/python/games:. \\
@@ -31,6 +32,14 @@ from mali_ba.check_route_and_limit import ini_with, ms_phase
 
 DIRS = [(1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1)]
 TABLE = {1: 1, 2: 3, 3: 6, 4: 11, 5: 19, 6: 30, 7: 45, 8: 60, 9: 75, 10: 90, 11: 110}
+# The 0.8D rules for every setting this script depends on, whatever mali_ba.ini holds now.
+BASE = dict(meeple_removal="classic", set_max_kinds=0, sets_scored=0, sets_include_rare="true",
+            score_unique_goods="1,3,6,11,19,30,45,60,75,90,110", score_unique_goods_bonus=20,
+            max_centers_per_route=5, allow_route_extension="false", max_active_routes=-1,
+            end_game_finish_round="false", end_game_last_turn_each="false",
+            end_game_trigger_bonus=0, traders_remove_mancala_end=1, traders_remove_post=2,
+            traders_remove_upgrade=2, traders_remove_route="2,3,4,5", traders_shortfall_common=2,
+            traders_shortfall_rare=1, traders_shortfall_actions="upgrade,route")
 TRADERS = dict(meeple_removal="traders", max_centers_per_route=6, set_max_kinds=8,
                sets_scored=2, end_game_finish_round="true")
 FAILS = []
@@ -47,7 +56,7 @@ def key(h):
 
 
 def load(values):
-    path = ini_with(**values)
+    path = ini_with(**{**BASE, **values})
     try:
         return pyspiel.load_game("mali_ba", {"config_file": path})
     finally:
@@ -73,9 +82,10 @@ def routes(j, owner):
             if r["owner"] == owner and r.get("active", True)]
 
 
-def set_points(counts, max_kinds=0, sets_scored=0):
+def set_points(counts, max_kinds=0, sets_scored=0, table=None, more=20):
     """The best split: set t takes as many types as are left (G(t) = sum min(c, t)),
     at most max_kinds; with a cap the goods left out make further sets."""
+    table = table or TABLE
     counts = [c for c in counts if c > 0]
     if not counts:
         return 0
@@ -87,7 +97,7 @@ def set_points(counts, max_kinds=0, sets_scored=0):
             size = min(size, max_kinds)
         if size <= 0:
             break
-        total += TABLE[size] if size <= 11 else TABLE[11] + 20 * (size - 11)
+        total += table[size] if size <= len(table) else table[len(table)] + more * (size - len(table))
         used += size
     return total
 
@@ -276,6 +286,8 @@ def staged_sets():
     commons = sorted({c.common_good for c in cities})
     rares = sorted({c.rare_good for c in cities})
     singles = lambda n: [1] * n
+    slower = dict(TRADERS, set_max_kinds=12, score_unique_goods="1,3,6,10,15,21,28,36,44",
+                  score_unique_goods_bonus=8)
     cases = [
         # (rule values, common counts, rare counts, set points; each checked here too)
         (TRADERS, singles(10), [], 63),                    # sets of 8 and 2
@@ -284,6 +296,9 @@ def staged_sets():
         (dict(TRADERS, sets_include_rare="false"), singles(9), singles(3), 61),
         (TRADERS, singles(15), singles(2), 120),           # 8 + 8; the 17th not scored
         (dict(TRADERS, sets_scored=0), singles(15), singles(2), 121),   # 8 + 8 + 1
+        # 12 + 5 types; 12 is past the list: 44 + 3 x 8 = 68, and 15
+        (slower, singles(15), singles(2), 83),
+        (slower, [2] * 9, [], 88),                         # 9 + 9, the last in the list
     ]
     for i, (values, cc, rc, want) in enumerate(cases):
         game = load(values)
@@ -298,7 +313,10 @@ def staged_sets():
         got = [int(v) for v in re.findall(r"Unique goods sets:\s+(-?\d+) pts",
                                           pyspiel.mali_ba.downcast_state(s2).get_score_breakdown_string())]
         mk, ss = int(values.get("set_max_kinds", 0)), int(values.get("sets_scored", 0))
-        mine = set_points(cc + ([] if values.get("sets_include_rare") == "false" else rc), mk, ss)
+        listed = values.get("score_unique_goods")
+        table = {n: int(v) for n, v in enumerate(listed.split(","), 1)} if listed else None
+        mine = set_points(cc + ([] if values.get("sets_include_rare") == "false" else rc), mk, ss,
+                          table, int(values.get("score_unique_goods_bonus", 20)))
         if mine != want:
             fail(f"staged sets case {i}: this script's set points {mine}, expected {want}")
         if not got or got[0] != want:
