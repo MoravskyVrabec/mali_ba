@@ -189,6 +189,9 @@ std::string Mali_BaState::Serialize() const {
         }
         j["rareGoods"] = j_rare_goods;
 
+        // Missing meeples paid for with points, per seat; only under that rule.
+        if (GetGame()->GetRules().traders_shortfall_points > 0) j["missingMeeples"] = GetMissingMeeples();
+
         // Part 10. Trade Routes
         json j_routes = json::array();
         for (const auto& route : trade_routes_) {
@@ -252,6 +255,7 @@ std::string Mali_BaState::Serialize() const {
                 j_mid_turn["shortfallCommonPaid"] = shortfall_common_paid_;
                 j_mid_turn["shortfallCommon"] = rules.traders_shortfall_common;
                 j_mid_turn["shortfallRare"] = rules.traders_shortfall_rare;
+                j_mid_turn["shortfallPoints"] = rules.traders_shortfall_points;
             }
             if (current_phase_ == Phase::kIncomeChoice && !pending_income_choices_.empty()) {
                 j_mid_turn["incomeChoiceHex"] = HexCoordToJsonString(pending_income_choices_.front().hex);

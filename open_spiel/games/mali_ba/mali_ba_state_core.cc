@@ -194,6 +194,7 @@ namespace open_spiel
               current_mancala_hex_(other.current_mancala_hex_),
               last_action_hex_(other.last_action_hex_),
               last_was_income_(other.last_was_income_),   // copied since 2026-12-22 (clones forgot it)
+              missing_meeples_(other.missing_meeples_),
               pending_route_declaration_(other.pending_route_declaration_),
               goods_choice_seats_(other.goods_choice_seats_),
               income_block_seats_(other.income_block_seats_),
@@ -1112,10 +1113,15 @@ namespace open_spiel
                     int available = 0;
                     for (const HexCoord& h : hexes) available += static_cast<int>(GetMeeplesAt(h).size());
                     if (available <= removal_left_) {
-                        // Too few (or just enough): all of them go; the rest may cost goods.
+                        // Too few (or just enough): all of them go; the rest may cost goods
+                        // or points.
                         for (const HexCoord& h : hexes) hex_meeples_[h].clear();
                         const int missing = removal_left_ - available;
                         removal_left_ = 0;
+                        if (removal_pays_ && missing > 0 && rules.traders_shortfall_points > 0) {
+                            missing_meeples_[current_player_id_] += missing;   // costs points
+                            continue;
+                        }
                         const bool can_pay = rules.traders_shortfall_common > 0 || rules.traders_shortfall_rare > 0;
                         if (removal_pays_ && missing > 0 && can_pay) {
                             shortfall_units_ = missing;
@@ -1762,6 +1768,7 @@ namespace open_spiel
                 cumulative_returns_,
                 is_terminal_,
                 last_was_income_,
+                missing_meeples_,
                 final_round_end_seat_,
                 game_end_triggered_by_player_,
                 game_end_reason_
@@ -1785,6 +1792,7 @@ namespace open_spiel
             moves_history_ = last_state.moves_history_;
             cumulative_returns_ = last_state.cumulative_returns_;
             last_was_income_ = last_state.last_was_income_;
+            missing_meeples_ = last_state.missing_meeples_;
             final_round_end_seat_ = last_state.final_round_end_seat_;
             game_end_triggered_by_player_ = last_state.game_end_triggered_by_player_;
             game_end_reason_ = last_state.game_end_reason_;
@@ -2091,6 +2099,14 @@ namespace open_spiel
             return absl::nullopt;
         }
 
+        std::vector<int> Mali_BaState::GetMissingMeeples() const {
+            return std::vector<int>(missing_meeples_.begin(), missing_meeples_.begin() + NumPlayers());
+        }
+
+        int Mali_BaState::MissingMeeplePoints(Player player) const {
+            return missing_meeples_[player] * GetGame()->GetRules().traders_shortfall_points;
+        }
+
         std::string Mali_BaState::GetScoreBreakdownString() const {
             const GameRules& rules = GetGame()->GetRules();
             const int n = NumPlayers();
@@ -2188,7 +2204,7 @@ namespace open_spiel
                 const double bonus = (p == game_end_triggered_by_player_) ? rules.end_game_trigger_bonus : 0;
                 double total = infrastructure_scores[p] + unique_goods_scores[p]
                              + longest_route_scores[p] + region_control_scores[p]
-                             + regions_crossed_scores[p] + bonus;
+                             + regions_crossed_scores[p] + bonus - MissingMeeplePoints(p);
                 out += absl::StrCat("Player ", p + 1, " (", PlayerColorToString(GetPlayerColor(p)), ")"
                                     "  TOTAL: ", total, "\n");
                 out += absl::StrCat("  Posts (", post_counts[p], "x", rules.score_trading_post,
@@ -2200,6 +2216,10 @@ namespace open_spiel
                 out += absl::StrCat("  Longest route ranking:        ", longest_route_scores[p], " pts\n");
                 out += absl::StrCat("  Regions crossed (per route):  ", regions_crossed_scores[p], " pts\n");
                 out += absl::StrCat("  Region control:               ", region_control_scores[p], " pts\n");
+                if (MissingMeeplePoints(p) != 0)
+                    out += absl::StrCat("  Missing meeples (", missing_meeples_[p], "x",
+                                        rules.traders_shortfall_points, "):  ",
+                                        -MissingMeeplePoints(p), " pts\n");
                 if (bonus != 0)
                     out += absl::StrCat("  Ending the game:              ", bonus, " pts\n");
                 // Rare goods inventory
@@ -2363,7 +2383,8 @@ namespace open_spiel
                             longest_route_scores[p] +
                             region_control_scores[p] +
                             regions_crossed_scores[p] +
-                            (p == game_end_triggered_by_player_ ? rules.end_game_trigger_bonus : 0);
+                            (p == game_end_triggered_by_player_ ? rules.end_game_trigger_bonus : 0) -
+                            MissingMeeplePoints(p);
 
                 if (!log_breakdown) continue;
                 LOG_DEBUG("--- Player ", p, " (", PlayerColorToString(GetPlayerColor(p)), ") Score: ", scores[p], " ---");

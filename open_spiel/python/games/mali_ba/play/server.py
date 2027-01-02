@@ -657,6 +657,8 @@ def main():
         rules[k.strip()] = v.strip()
     config = play_config(os.path.abspath(args.config_file), rules,
                          os.path.join(HERE, "games_played"))
+    from mali_ba.engine_check import require_engine_rules
+    require_engine_rules(config)
     SETTINGS["rules"] = rules
     SETTINGS.update(config_file=config,
                     models_dir=os.path.abspath(args.models_dir),

@@ -121,6 +121,7 @@ void init_pyspiel_games_mali_ba(::pybind11::module &m) {
         .def("set_income_block_seats", &mali_ba::Mali_BaState::SetIncomeBlockSeats,
              "Seats that may not take income twice in a row (bots in human play); [] = none.")
         .def("get_income_block_seats", &mali_ba::Mali_BaState::GetIncomeBlockSeats)
+        .def("get_missing_meeples", &mali_ba::Mali_BaState::GetMissingMeeples)
         .def("get_score_breakdown_string", &mali_ba::Mali_BaState::GetScoreBreakdownString)
         .def("current_phase", &mali_ba::Mali_BaState::CurrentPhase)
         .def("is_near_win", &mali_ba::Mali_BaState::IsNearWin,

@@ -67,6 +67,7 @@ namespace mali_ba
         std::vector<double> cumulative_returns_;
         bool is_terminal_;
         std::array<bool, 5> last_was_income_;
+        std::array<int, 5> missing_meeples_;
         int final_round_end_seat_;
         int game_end_triggered_by_player_;
         std::string game_end_reason_;
@@ -167,6 +168,9 @@ namespace mali_ba
         std::vector<int> GetIncomeBlockSeats() const;
         bool IncomeBlockedFor(Player player) const;
         std::string GetScoreBreakdownString() const;
+        // Per seat: missing meeples paid for with points, and the points they cost.
+        std::vector<int> GetMissingMeeples() const;
+        int MissingMeeplePoints(Player player) const;
         // Every player's current score, as the game would score it if it ended now.
         std::vector<double> ComputeScores(bool log_breakdown = false) const;
         // Points for a player's goods as sets (set_max_kinds, sets_scored,
@@ -295,6 +299,8 @@ namespace mali_ba
         HexCoord current_mancala_hex_;
         HexCoord last_action_hex_; // Tracks where token landed or post upgraded
         std::array<bool, 5> last_was_income_ = {};   // per seat (up to 5 players)
+        // Missing meeples paid for with points so far (traders_shortfall_points), per seat.
+        std::array<int, 5> missing_meeples_ = {};
         bool pending_route_declaration_ = false;
 
         // --- Goods choices (SetGoodsChoiceSeats) ---

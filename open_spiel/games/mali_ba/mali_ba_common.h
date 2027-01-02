@@ -421,7 +421,8 @@ namespace open_spiel
       // With too few there, all are removed; for the actions in traders_shortfall_*
       // each missing meeple costs traders_shortfall_common common goods or
       // traders_shortfall_rare of one rare good (0 = that kind can't pay), or all of
-      // the player's goods when they have too few.
+      // the player's goods when they have too few. traders_shortfall_points > 0
+      // (2027-01-01): it costs that many points instead, and no goods.
       bool traders_removal = false;
       int traders_remove_mancala_end = 1;
       int traders_remove_post = 2;
@@ -429,6 +430,7 @@ namespace open_spiel
       std::vector<int> traders_remove_route = {2, 3, 4, 5};
       int traders_shortfall_common = 2;
       int traders_shortfall_rare = 1;
+      int traders_shortfall_points = 0;
       bool traders_shortfall_mancala = false;
       bool traders_shortfall_post = false;
       bool traders_shortfall_upgrade = true;

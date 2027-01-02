@@ -15,6 +15,9 @@
      goods for further sets (ten single goods, cap 8: sets of 8 and 2 = 63), the
      rules document's example (90), and other points from the ini
      (score_unique_goods, score_unique_goods_bonus).
+  F. traders_shortfall_points: in random games every upgrade and route adds exactly its
+     missing meeples to the player's count and takes no goods for them; each costs the
+     points, in the breakdown and in who wins; copies and saved games keep the count.
 
 Run from the open_spiel directory (after building):
   PYTHONPATH=build/python:open_spiel/python/games:. \\
@@ -39,7 +42,8 @@ BASE = dict(meeple_removal="classic", set_max_kinds=0, sets_scored=0, sets_inclu
             end_game_finish_round="false", end_game_last_turn_each="false",
             end_game_trigger_bonus=0, traders_remove_mancala_end=1, traders_remove_post=2,
             traders_remove_upgrade=2, traders_remove_route="2,3,4,5", traders_shortfall_common=2,
-            traders_shortfall_rare=1, traders_shortfall_actions="upgrade,route")
+            traders_shortfall_rare=1, traders_shortfall_actions="upgrade,route",
+            traders_shortfall_points=0)
 TRADERS = dict(meeple_removal="traders", max_centers_per_route=6, set_max_kinds=8,
                sets_scored=2, end_game_finish_round="true")
 FAILS = []
@@ -324,6 +328,74 @@ def staged_sets():
     return len(cases)
 
 
+def shortfall_points(games, seed, price=5):
+    """Section F; returns (upgrades and routes checked, those with missing meeples)."""
+    game = load(dict(TRADERS, traders_shortfall_points=price))
+    rng = random.Random(seed)
+    checked = short = 0
+    total = lambda s: [int(v) for v in re.findall(r"TOTAL:\s+(-?\d+)", s.get_score_breakdown_string())]
+    down = pyspiel.mali_ba.downcast_state
+    for g in range(games):
+        state = game.new_initial_state()
+        if not hasattr(down(state), "get_missing_meeples"):
+            fail("F: this engine was built without traders_shortfall_points")
+            return 0, 0
+        for _ in range(900):
+            if state.is_terminal():
+                break
+            if state.is_chance_node():
+                acts, probs = zip(*state.chance_outcomes())
+                state.apply_action(rng.choices(acts, probs)[0])
+                continue
+            p = state.current_player()
+            names = {a: state.action_to_string(p, a) for a in state.legal_actions()}
+            a = pick(rng, state, names)
+            j, was = snap(state), down(state).get_missing_meeples()
+            near = lambda h: sum(len(j["hexMeeples"].get("%d,%d,%d" % (h[0] + x, h[1] + y, h[2] + z), []))
+                                 for x, y, z in [(0, 0, 0)] + DIRS)
+            before = state.clone()
+            state.apply_action(a)
+            k, now = snap(state), down(state).get_missing_meeples()
+            added = now[p] - was[p]
+            where = f"F game {g}, {names[a]}"
+            goods = [sum(x[c][p].values()) for x in (j, k) for c in ("commonGoods", "rareGoods")]
+            if [v for i, v in enumerate(now) if i != p] != [v for i, v in enumerate(was) if i != p]:
+                fail(f"{where}: another player's missing meeples changed")
+            if names[a].startswith("UpgradePost_"):
+                want = max(0, 2 - near(key(names[a].split("_", 1)[1])))
+                if (goods[0] - goods[2], goods[1] - goods[3]) not in ((3, 0), (0, 1)):
+                    fail(f"{where}: paid {goods[0] - goods[2]} common, {goods[1] - goods[3]} rare goods")
+            elif names[a].startswith("DeclareRoute_"):
+                old = {x["id"] for x in j["tradeRoutes"]}
+                new = [x for x in k["tradeRoutes"] if x["id"] not in old]
+                want = max(0, [2, 3, 4, 5][len(new[0]["hexes"]) - 3]
+                           - near(key(j["midTurnState"]["lastActionHex"]))) if new else added
+                if goods[:2] != goods[2:]:
+                    fail(f"{where}: a route took goods: {goods}")
+            else:
+                want = 0
+            if names[a].startswith(("UpgradePost_", "DeclareRoute_")):
+                checked += 1
+                short += added > 0
+            if added != want:
+                fail(f"{where}: {added} missing meeples counted, expected {want}")
+            if before.clone().is_terminal() is False and down(before.clone()).get_missing_meeples() != was:
+                fail(f"{where}: a copy lost the missing meeples")
+            if added:
+                text = down(state).get_score_breakdown_string()
+                parts = [int(v) for v in re.findall(r"(-?\d+) pts", text.split("Player ")[p + 1])]
+                if sum(parts) != total(down(state))[p] or -price * now[p] not in parts:
+                    fail(f"{where}: the breakdown {parts} does not add up to {total(down(state))[p]}")
+                again = game.deserialize_state(json.dumps(k))
+                if down(again).get_missing_meeples() != now or total(down(again)) != total(down(state)):
+                    fail(f"{where}: a saved game lost the missing meeples")
+        if state.is_terminal():
+            t, ret = total(down(state)), state.returns()
+            if t[ret.index(max(ret))] != max(t):
+                fail(f"F game {g}: totals {t}, but returns {ret}")
+    return checked, short
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--games", type=int, default=20)
@@ -361,6 +433,12 @@ def main():
 
     print("E. staged goods: set points with a cap on kinds")
     print(f"  {staged_sets()} cases")
+
+    print("F. points for missing meeples")
+    n, short = shortfall_points(args.games, args.seed + 4)
+    print(f"  {n} upgrades and routes, {short} with missing meeples")
+    if not short:
+        fail("F: no upgrade or route was short of meeples (run more games)")
 
     print("OK" if not FAILS else f"FAILED ({len(FAILS)} problems)")
 

@@ -2,7 +2,8 @@
 the meeple choices (choice "meeple_removal": only RemoveMeeple_ moves, always a real
 choice) and the shortfall payments (choice "shortfall_payment") sent whole with pay(),
 including a meeple partly paid one good at a time first; a wrong payment is refused and
-changes nothing.
+changes nothing. Then the same with traders_shortfall_points = 5: no payment comes up, and
+each upgrade and route costs exactly the missing meeples its label warned of.
 
     PYTHONPATH=build/python:open_spiel/python/games:. python -m mali_ba.play.test_traders [games]
 """
@@ -19,7 +20,7 @@ from mali_ba.play.session import GameSession, IllegalMove
 
 INI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mali_ba.ini")
 RULES = dict(PLAY_RULES, meeple_removal="traders", max_centers_per_route="6", set_max_kinds="8",
-             sets_scored="2", end_game_finish_round="true")
+             sets_scored="2", end_game_finish_round="true", traders_shortfall_points="0")
 
 
 def a_payment(rng, c, goods):
@@ -45,6 +46,44 @@ def a_payment(rng, c, goods):
         if part >= c["common"]:
             part, units = 0, units - 1
     return chosen
+
+
+def check_points(games, price=5):
+    ini = play_config(INI, dict(RULES, traders_shortfall_points=str(price)), tempfile.mkdtemp(),
+                      "test_points.ini")
+    seen = collections.Counter()
+    for g in range(games):
+        rng = random.Random(100 + g)
+        s = GameSession(ini, [{"type": "human"}] * 3, seed=g)
+        warned = None            # (seat, its missing meeples before, what the label said)
+        for _ in range(1500):
+            v = s.view()
+            if s.is_over():
+                break
+            if warned and (s.awaiting_complete is not None or v["phase"] in ("PLAY", "OPTIONAL_ROUTE")):
+                seat, before, said = warned
+                got = v["players"][seat]["missing"] - before
+                assert got == said, f"game {g}: {got} missing meeples, the label said {said}"
+                assert v["players"][seat]["missing_points"] == price * (before + got)
+                if got:
+                    assert any("missing meeple" in h["label"] for h in s.history[-3:]), s.history[-3:]
+                seen["cost points"] += bool(got)
+                warned = None
+            if s.awaiting_complete is not None:
+                s.complete_turn()
+                continue
+            c, moves = v["choice"], v["legal_moves"]
+            assert not c or c["kind"] != "shortfall_payment", "asked to pay goods for meeples"
+            if c and c["kind"] == "meeple_removal":
+                assert c["points"] == price
+            m = rng.choice(moves)
+            if m["kind"] in ("upgrade", "declare_route"):
+                seen[m["kind"]] += 1
+                assert ("missing meeple" in m["label"]) == (m["missing"] > 0), m
+                warned = (v["current_seat"], v["players"][v["current_seat"]]["missing"], m["missing"])
+            s.apply(m["action"])
+    print(f"points: {games} games: {dict(seen)}")
+    assert seen["cost points"], "no upgrade or route was short of meeples"
 
 
 def main():
@@ -95,6 +134,7 @@ def main():
             s.apply(rng.choice(moves)["action"])
     print(f"{games} games: {dict(seen)}")
     assert seen["removal"] and seen["paid"], "no meeple choice or shortfall payment came up"
+    check_points(games)
     print("OK")
 
 

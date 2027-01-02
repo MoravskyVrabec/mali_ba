@@ -7,9 +7,10 @@ prints the same report for its log.
     python open_spiel/python/games/mali_ba/tools/game_report.py LOG [LOG ...]
         [--games 300] [--procs 8] [--ini FILE] [--json OUT.json]
 
-Rules: runs since 2027-01-02 write their whole ini into the log, and it is used. For older
+Rules: runs since 2027-01-01 write their whole ini into the log, and it is used. For older
 logs a few games are tried with today's mali_ba.ini and then with its earlier versions in
-git, newest first, until every one ends as logged, with the same winner. --ini skips both.
+git, newest first, until the rules version is the log's and every game ends as logged, with
+the same winner. --ini skips both.
 With several logs, the settings that differ are listed at the end.
 
 Words used in the report:
@@ -20,7 +21,7 @@ Words used in the report:
                  else would have been ahead
   maxed out      the most points the rules allow for sets of goods
   short          an upgrade or route found fewer meeples nearby than it must remove, so
-                 the missing ones were paid for with goods
+                 the missing ones were paid for, with goods or points (see the settings)
 """
 import argparse
 import configparser
@@ -43,7 +44,7 @@ CATEGORIES = (("build", "Posts and centers"), ("sets", "Sets of goods"),
               ("longest", "Longest route"))
 LENGTHS = ((0, 20), (20, 30), (30, 40), (40, 10 ** 6))
 BYTES_PER_GAME = 60_000
-TEST_GAMES = 8
+TEST_GAMES = 24
 
 
 def _find_pyspiel():
@@ -97,10 +98,11 @@ def _scores(text):
             players.append({"total": int(m[1])})
             continue
         m = re.match(r"\s+(Posts \(|Unique goods sets|Longest route ranking|Regions crossed|"
-                     r"Region control).*:\s+(-?\d+) pts", line)
+                     r"Region control|Missing meeples).*:\s+(-?\d+) pts", line)
         if m and players:
             key = {"Posts (": "build", "Unique goods sets": "sets", "Longest route ranking": "longest",
-                   "Regions crossed": "crossed", "Region control": "control"}[m[1]]
+                   "Regions crossed": "crossed", "Region control": "control",
+                   "Missing meeples": "missing"}[m[1]]
             players[-1][key] = int(m[2])
     return players
 
@@ -217,7 +219,8 @@ def read_games(path, wanted):
                         try:
                             setups[m[1], m[2]] = (m[3], {
                                 int(x.partition("=")[0][1:]): [c for c in x.partition("=")[2].split(";") if c]
-                                for x in m[4].split()})
+                                for x in m[4].split()},
+                                (re.search(r" rules=(\S+)", line) or [None, None])[1])
                         except ValueError:
                             pass   # another process wrote on the same line
                 elif "FINISHED in" in line:
@@ -228,7 +231,7 @@ def read_games(path, wanted):
                     if su is None or [x[0] for x in mv] != list(range(int(m[3]))):
                         continue   # laptop game, or started before the part we read
                     w = re.search(r"Winner: Player (\d+)", line)
-                    games.append(dict(setup=su[0], tokens=su[1], moves=[x[1:] for x in mv], ending=_ending(m[4]),
+                    games.append(dict(setup=su[0], tokens=su[1], version=su[2], moves=[x[1:] for x in mv], ending=_ending(m[4]),
                                       winner=int(w[1]) if w and _ending(m[4]) != "limit" else None))
         if len(games) >= wanted or span >= size:
             return games[-wanted:]
@@ -267,12 +270,13 @@ def removal_costs(ini):
     return dict(upgrade=int(flat.get("traders_remove_upgrade", 2)),
                 route=[int(x) for x in flat.get("traders_remove_route", "2,3,4,5").split(",")],
                 min_route=int(flat.get("min_hexes_for_trade_route", 3)),
-                post=int(flat.get("traders_remove_post", 2)))
+                post=int(flat.get("traders_remove_post", 2)),
+                points=int(flat.get("traders_shortfall_points", 0)))
 
 
 def logged_ini(path, tmp):
     """The ini a run wrote into its log at the start (train_mali_ba.settings_lines), as a
-    file; None for logs without it (before 2027-01-02)."""
+    file; None for logs without it (before 2027-01-01)."""
     lines, expected = [], None
     with open(path, errors="replace") as f:
         for n, line in enumerate(f):
@@ -319,11 +323,23 @@ def print_differences(columns):
 
 def find_rules(games, tmp):
     """(ini path, label) of the newest mali_ba.ini that replays a few of these games."""
-    step = max(1, len(games) // TEST_GAMES)
-    tests = games[::step][:TEST_GAMES]
+    # Games with a winner say most: a change in scoring shows up in who wins.
+    won = [g for g in games if g["winner"] is not None] or games
+    step = max(1, len(won) // TEST_GAMES)
+    tests = won[::step][:TEST_GAMES]
+    version = games[-1]["version"]
 
     def works(ini):
-        return all("error" not in _replay((ini, None, g)) for g in tests)
+        if version and _settings(ini).get("rules_version", version) != version:
+            return False
+        # A few games of some logs never replay; another winner or ending means other rules.
+        odd = 0
+        for g in tests:
+            why = _replay((ini, None, g)).get("error")
+            odd += why is not None
+            if why in ("winner differs", "ending differs") or odd > len(tests) // 10:
+                return False
+        return True
 
     now = os.path.join(GAME_DIR, "mali_ba.ini")
     if works(now):
@@ -396,7 +412,7 @@ def print_report(columns):
     row("Rounds, average", natural(lambda R: _mean([r["rounds"] for r in R])), "{:.1f}")
     row("Decisions, typical", natural(lambda R: _med([r["decisions"] for r in R])))
 
-    head("PAYING WITH GOODS FOR MISSING MEEPLES (upgrades and routes)")
+    head("PAYING FOR MISSING MEEPLES (upgrades and routes)")
     row("Games where nobody had to %", natural(lambda R: _pct(not _short(r) for r in R), pay))
     row("  number of such games", natural(lambda R: sum(not _short(r) for r in R), pay))
     row("  their average length, rounds",
@@ -412,6 +428,30 @@ def print_report(columns):
     row("Missing meeples per player per game",
         natural(lambda R: _mean([sum(x[2] for x in r["pays"]) / r["players"] for r in R]), pay), "{:.1f}")
 
+    in_points = lambda c: bool(c and c["points"])
+
+    def lost(r, p):
+        return -r["scores"][p].get("missing", 0)
+
+    def penalty_decided(r):
+        t = [x["total"] - x.get("missing", 0) for x in r["scores"]]
+        return r["winner"] is not None and t[r["winner"]] < max(t)
+    row("Points lost for them per player", natural(lambda R: _mean(
+        [lost(r, p) for r in R for p in range(r["players"])]), in_points), "{:.1f}")
+    row("  by the winner", natural(lambda R: _mean(
+        [lost(r, r["winner"]) for r in R if r["winner"] is not None]), in_points), "{:.1f}")
+    row("  by the others", natural(lambda R: _mean(
+        [lost(r, p) for r in R for p in range(r["players"]) if p != r["winner"]]), in_points), "{:.1f}")
+    row("  most by one player in a game, typical", natural(lambda R: _med(
+        [max(lost(r, p) for p in range(r["players"])) for r in R]), in_points))
+    row("Players who lost none %", natural(lambda R: _pct(
+        lost(r, p) == 0 for r in R for p in range(r["players"])), in_points))
+    row("Games where the lost points decided who won %", natural(lambda R: _pct(
+        penalty_decided(r) for r in R), in_points))
+    row("At the move limit: points lost per player", lambda R, c: _mean(
+        [lost(r, p) for r in R if not r["natural"] for p in range(r["players"])]) if in_points(c) else None,
+        "{:.1f}")
+
     head("MEEPLES ON THE BOARD")
     row("Left at the end, typical", natural(lambda R: _med([r["end"] for r in R])))
     row("  as % of the start", natural(lambda R: _med([100 * r["end"] / r["start"] for r in R])))
@@ -422,7 +462,7 @@ def print_report(columns):
     row("Turns with all own tokens on empty hexes %",
         natural(lambda R: 100 * sum(r["stuck"] for r in R) / sum(r["turns"] for r in R) if R else None))
 
-    head("BY LENGTH: games / % that ran dry / % where nobody paid with goods")
+    head("BY LENGTH: games / % that ran dry / % where nobody paid for meeples")
     for lo, hi in LENGTHS:
         label = f"Ended after {lo}-{hi} rounds" if hi < 1000 else f"Ended after more than {lo} rounds"
 
@@ -527,7 +567,8 @@ def print_report(columns):
 
     print()
     for name, R, label, costs, *_ in columns:
-        took = f"post {costs['post']}, upgrade {costs['upgrade']}, routes {costs['route']}" if costs \
+        took = f"post {costs['post']}, upgrade {costs['upgrade']}, routes {costs['route']}, missing meeple " \
+               + (f"{costs['points']} points" if costs["points"] else "paid in goods") if costs \
             else "no removal costs"
         few = sum(r["natural"] for r in R)
         print(f"  {name}: {label}; {took}. Percentages from {few} natural games can be off by about "

@@ -539,6 +539,9 @@ namespace open_spiel
             rules_.traders_shortfall_rare = get_effective_param("traders_shortfall_rare", 1);
             if (rules_.traders_shortfall_common < 0 || rules_.traders_shortfall_rare < 0)
                 SpielFatalError("traders_shortfall_common and traders_shortfall_rare must be 0 or more");
+            rules_.traders_shortfall_points = get_effective_param("traders_shortfall_points", 0);
+            if (rules_.traders_shortfall_points < 0)
+                SpielFatalError("traders_shortfall_points must be 0 (pay with goods) or more");
             {
                 // Which removals pay for missing meeples: a list of mancala, post, upgrade,
                 // route; "none" (or empty) for none.
@@ -604,6 +607,10 @@ namespace open_spiel
                 LOG_INFO("  set points by types: ", shown, " | each further type: ",
                          rules_.score_unique_goods_bonus, " | most types: ", rules_.set_max_kinds,
                          " | sets scored: ", rules_.sets_scored);
+                LOG_INFO("  missing meeples cost: ", rules_.traders_shortfall_points > 0
+                         ? absl::StrCat(rules_.traders_shortfall_points, " points each")
+                         : absl::StrCat(rules_.traders_shortfall_common, " common or ",
+                                        rules_.traders_shortfall_rare, " rare goods each"));
             }
             rules_.end_game_trigger_bonus = get_effective_param("end_game_trigger_bonus", 0);
             rules_.main_play_start_seat = get_effective_param("main_play_start_seat", 0);
@@ -1143,6 +1150,11 @@ namespace open_spiel
                 }
                 if (j.contains("commonGoods")) state->SetCommonGoods(j.at("commonGoods"));
                 if (j.contains("rareGoods")) state->SetRareGoods(j.at("rareGoods"));
+                if (j.contains("missingMeeples")) {
+                    const auto missing = j.at("missingMeeples").get<std::vector<int>>();
+                    for (size_t p = 0; p < missing.size() && p < state->missing_meeples_.size(); ++p)
+                        state->missing_meeples_[p] = missing[p];
+                }
                 if (j.contains("tradeRoutes")) {
                      for (const auto& j_route : j.at("tradeRoutes")) {
                         TradeRoute route;

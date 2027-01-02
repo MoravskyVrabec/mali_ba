@@ -120,6 +120,61 @@ def set_rules_from_ini(config_file):
             "points": points or SET_POINTS, "points_more": more}
 
 
+HEX_NEIGHBOURS = [(0, 0, 0), (1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1)]
+
+
+def shortfall_rules_from_ini(config_file):
+    """What a missing meeple costs in points, and how many meeples an upgrade and a route
+    of each length must remove ([Rules], the engine's defaults); None when missing meeples
+    don't cost points."""
+    cp = configparser.ConfigParser(inline_comment_prefixes=("#", ";"), strict=False,
+                                   interpolation=None)
+    try:
+        cp.read(config_file)
+        r = dict(cp.items("Rules"))
+    except (configparser.Error, OSError):
+        return None
+    points = int(r.get("traders_shortfall_points", 0))
+    if points <= 0 or r.get("meeple_removal", "classic").strip().lower() != "traders":
+        return None
+    pays = [a.strip().lower() for a in r.get("traders_shortfall_actions", "upgrade,route").split(",")]
+    return {"points": points,
+            "upgrade": int(r.get("traders_remove_upgrade", 2)) if "upgrade" in pays else 0,
+            "route": [int(v) for v in r.get("traders_remove_route", "2,3,4,5").split(",")]
+            if "route" in pays else [0],
+            "min_route": int(r.get("min_hexes_for_trade_route", 3)), "route_pays": "route" in pays}
+
+
+def annotate_shortfall(moves, state_json, rules):
+    """Adds to each upgrade and route what its missing meeples would cost: "missing" and
+    "missing_points", and a note on the label. The engine removes meeples from the hex of
+    the action and its neighbours; a route's is the hex of the move before it."""
+    if not rules:
+        return moves
+    meeples = {tuple(int(v) for v in k.strip("()").split(",")): len(v)
+               for k, v in (state_json.get("hexMeeples") or {}).items()}
+    at = (state_json.get("midTurnState") or {}).get("lastActionHex")
+    for m in moves:
+        if m["kind"] == "upgrade":
+            hx, due = tuple(m["hex"]), rules["upgrade"]
+        elif m["kind"] == "declare_route" and m.get("hexes") and at and rules["route_pays"]:
+            hx, costs = tuple(int(v) for v in at.strip("()").split(",")), rules["route"]
+            i = max(0, len(m["hexes"]) - rules["min_route"])
+            due = costs[i] if i < len(costs) else costs[-1] + i - len(costs) + 1
+        else:
+            continue
+        near = sum(meeples.get(tuple(a + b for a, b in zip(hx, d)), 0) for d in HEX_NEIGHBOURS)
+        m["missing"] = max(0, due - near)
+        m["missing_points"] = m["missing"] * rules["points"]
+        if m["missing"]:
+            m["label"] += "  " + missing_text(m["missing"], rules["points"])
+    return moves
+
+
+def missing_text(n, points):
+    return f"(\u2212{n * points} pts: {n} missing meeple{'' if n == 1 else 's'})"
+
+
 def read_rules(config_file):
     """The [Rules] values the summary needs, from the ini the game was loaded with."""
     cp = configparser.ConfigParser(inline_comment_prefixes=("#", ";"), strict=False,
@@ -139,7 +194,8 @@ def read_rules(config_file):
             # The engine reads end_game_req_num_routes (default 2); ini files before
             # 2026-12-25 misspelled it end_game_req_numroutes, which the engine ignored.
             "routes_needed": int(get("end_game_req_num_routes", "2")),
-            "sets": set_rules_from_ini(config_file)}
+            "sets": set_rules_from_ini(config_file),
+            "shortfall": shortfall_rules_from_ini(config_file)}
 
 
 # Default region colours, by region (1st, 2nd, ...): colour-blind-safe (Okabe-Ito), with
@@ -250,10 +306,11 @@ class GoodsSummarizer:
         rare = state_json.get("rareGoods") or []
         routes = state_json.get("tradeRoutes") or []
         return [self._one(i, common[i] if i < len(common) else {},
-                          rare[i] if i < len(rare) else {}, routes)
+                          rare[i] if i < len(rare) else {}, routes,
+                          state_json.get("missingMeeples") or [])
                 for i in range(max(len(common), len(rare)))]
 
-    def _one(self, seat, common, rare, routes):
+    def _one(self, seat, common, rare, routes, missing=()):
         sr = self.rules.get("sets") or SET_RULES0
         counts = set_counts(common, rare, sr)
         points = set_points(counts, sr)
@@ -275,7 +332,11 @@ class GoodsSummarizer:
                 rare_by_region.setdefault(g["region"], []).append(g["name"])
         active = sum(1 for r in routes if r.get("owner") == seat and r.get("active", True))
         held = set_counts(common, rare, SET_RULES0)
+        owed = missing[seat] if seat < len(missing) else 0
+        price = (self.rules.get("shortfall") or {}).get("points", 0)
         return {
+            # Missing meeples paid for with points so far, and the points they cost.
+            "missing": owed, "missing_points": owed * price,
             "seat": seat,
             "total": sum(held.values()),
             "kinds": len(held),

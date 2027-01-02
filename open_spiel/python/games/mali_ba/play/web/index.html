@@ -264,6 +264,17 @@ svg text { pointer-events: none; }
   </div>
 </div>
 
+<div id="paymodal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="paytitle" style="z-index:11">
+  <div class="modalbox">
+    <div id="paytitle"></div>
+    <p class="small muted" id="paytext"></p>
+    <div class="modalbtns">
+      <button id="paycancel" class="primary">Cancel (Esc)</button>
+      <button id="payok" class="danger"></button>
+    </div>
+  </div>
+</div>
+
 <div id="routemodal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Choose a trade route">
   <div class="rmbox">
     <div class="rmhead" id="rmhead"></div>
@@ -461,6 +472,7 @@ let G = null;   // {gid, conns: {seat|"watch": ws}, views: {}, view, cfg, ...}
 function closeGame() {
   if (!G) return;
   for (const ws of Object.values(G.conns)) { ws.onclose = null; ws.close(); }
+  closePay();
   G = null;
   $("goodsmodal").classList.add("hidden");
   if (B3) B3.setActive(false);    // stop drawing while in the lobby
@@ -542,7 +554,24 @@ function listedMoves() {
   const out = myMoves().filter(m => (!m.hex || LISTED_HEX_KINDS.has(m.kind)) && !m.hexes);
   return out.concat(G.selHex ? movesAt(G.selHex).filter(m => !out.includes(m)) : []);
 }
-function send(m) {
+// An upgrade or route with too few meeples around costs points (rule
+// traders_shortfall_points): ask first. Cancel sends nothing, so the player can choose
+// again; from the route chooser it goes back there.
+const payOpen = () => !$("paymodal").classList.contains("hidden");
+function closePay() { $("paymodal").classList.add("hidden"); if (G) G.askPay = null; }
+function askPay(m) {
+  G.askPay = m;
+  const pts = plural(m.missing_points, "point");
+  $("paytitle").innerHTML = `<strong>Pay ${pts} for ${plural(m.missing, "missing meeple")}?</strong>`;
+  $("paytext").textContent = `Your ${m.kind === "upgrade" ? "upgrade" : "trade route"} must remove more meeples than there are nearby. `
+    + `The ${pts} will come off your final score.`;
+  $("payok").textContent = `Pay ${pts} (P)`;
+  $("paymodal").classList.remove("hidden");
+  $("paycancel").focus();
+}
+function payPoints() { const m = G && G.askPay; closePay(); if (m) send(m, true); }
+function send(m, agreed) {
+  if (m.missing && !agreed) { askPay(m); return; }
   const ws = G.conns[G.view.current_seat];
   if (!ws) return;
   ws.send(JSON.stringify(m.cmd ? {type: m.cmd} : {type: "move", action: m.action}));
@@ -630,7 +659,10 @@ function hexPoints(c, k = 1) {
   for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; s += `${c[0] + k * R * Math.cos(a)},${c[1] + k * R * Math.sin(a)} `; }
   return s;
 }
-function render() { renderBoard(); if (G && G.cfg && G.view) renderSide(); }
+function render() {
+  // The question goes away if that move is no longer on offer (a restart, the game ended).
+  if (G && G.askPay && !(G.view && myMoves().some(m => m.action === G.askPay.action && m.missing === G.askPay.missing))) closePay();
+  renderBoard(); if (G && G.cfg && G.view) renderSide(); }
 // ---------- 3D view (board3d.js) ----------
 // The 3D board draws a plain description of what is on the table (boardModel) and
 // reports clicks by hex key, so the clicking rules above serve both views.
@@ -645,7 +677,7 @@ function board3D() {
         onClickNothing: () => { if (G && G.menuOpen) closeHexMenu(); },
         onHover: k => { if (G && G.cfg) showHover(k); },
         onCameraStart: () => { if (G && G.menuOpen) closeHexMenu(); },
-        keysBlocked: () => !$("confirmend").classList.contains("hidden") || gmOpen(),
+        keysBlocked: () => !$("confirmend").classList.contains("hidden") || payOpen() || gmOpen(),
       });
     } catch (e) { console.warn("3D board unavailable:", e); B3 = false; }
   }
@@ -886,7 +918,8 @@ function renderSide() {
     const you = G.mine.includes(i) ? " (you)" : "";
     let line2 = `posts left ${b.playerPostsSupply[i]}`, line3 = "";
     if (p) {
-      line2 = `sets ${p.set_points} pts &middot; ${p.total} goods, ${p.kinds} kinds &middot; ${line2}`;
+      line2 = `sets ${p.set_points} pts &middot; ${p.total} goods, ${p.kinds} kinds &middot; ${line2}`
+        + (p.missing ? ` &middot; <span title="Points lost for missing meeples">missing meeples &minus;${p.missing_points} pts</span>` : "");
       const rg = p.regions, need = rg.needed, rt = p.routes;
       if (rg.list.length) line3 = `<span class="pips">${regionPips(rg.list)}</span>rare regions ${progress(rg.have, need)}`
         + (rt.needed ? ` &middot; routes ${progress(rt.active, rt.needed)}` : "");
@@ -988,7 +1021,7 @@ function choicePrompt(c, moves) {
   if (c.kind === "meeple_removal")
     return `<strong>Remove ${plural(c.left, "meeple")} for ${REMOVAL_FOR[c.reason] || "this move"}:</strong> click a highlighted hex, ${at} or a hex next to it, once per meeple.`
       + (c.more ? ` <span class="small muted">(${c.more} more ${c.more_reason ? "for " + REMOVAL_FOR[c.more_reason] + " " : ""}after ${c.left === 1 ? "this" : "these"})</span>` : "")
-      + ` <span class="small muted">${c.pays ? "If they run out, each missing meeple costs goods." : "If they run out, the rest are waived."}</span>`;
+      + ` <span class="small muted">${c.pays ? `If they run out, each missing meeple costs ${c.points ? plural(c.points, "point") : "goods"}.` : "If they run out, the rest are waived."}</span>`;
   if (c.kind === "shortfall_payment")
     return `<strong>Too few meeples near ${at}: pay for ${plural(c.units, "missing meeple")}</strong>, each with ${c.common} common goods or ${c.rare} rare good${c.rare === 1 ? "" : "s"}`
       + (c.paid ? ` <strong>(${c.paid} of ${c.common} paid toward the first)</strong>` : "") + `. <span class="small muted">Choose them in the goods window.</span>`;
@@ -1217,7 +1250,8 @@ function routeCheck() {
   const want = tgt ? t : null;
   const move = routeMoves().find(m => m.hexes.length === n && m.hexes.every(h => chosen.has(key(h))) && (m.replaces ?? null) === want);
   if (!move) return {ok: false, msg: "These centers pass the checks here, but the engine doesn't offer this route.", bad: true};
-  return {ok: true, msg: `Valid route: ${n} centers` + (move.cities && move.cities.length ? ` (${move.cities.join(", ")})` : "") + ".", move};
+  return {ok: true, msg: `Valid route: ${n} centers` + (move.cities && move.cities.length ? ` (${move.cities.join(", ")})` : "") + "."
+    + (move.missing ? ` Costs ${move.missing_points} points: ${plural(move.missing, "missing meeple")}.` : ""), move};
 }
 // Open the chooser when a route may be declared (once per offer); close it after.
 function syncRoutes() {
@@ -1550,6 +1584,8 @@ $("restartbtn").onclick = () => send({cmd: "restart_turn"});
 const closeConfirm = () => $("confirmend").classList.add("hidden");
 $("endbtn").onclick = () => { $("confirmend").classList.remove("hidden"); $("keepbtn").focus(); };
 $("keepbtn").onclick = closeConfirm;
+$("paycancel").onclick = closePay;
+$("payok").onclick = payPoints;
 // A click outside the goods popup closes it when it only shows goods (not during a payment).
 $("goodsmodal").onclick = e => { if (e.target === $("goodsmodal") && G && G.gm && G.gm.mode === "view") closeGoods(); };
 $("confirmend").onclick = e => { if (e.target === $("confirmend")) closeConfirm(); };
@@ -1561,6 +1597,11 @@ $("reallyendbtn").onclick = () => {
 $("completebtn").onclick = () => send({cmd: "complete_turn"});
 document.addEventListener("keydown", e => {
   if (!$("confirmend").classList.contains("hidden")) { if (e.key === "Escape") closeConfirm(); return; }
+  if (payOpen()) {
+    if (e.key === "Escape") closePay();
+    else if (e.key.toUpperCase() === "P" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); payPoints(); }
+    return;
+  }
   if (gmOpen()) { goodsKey(e); return; }
   if (rpOpen()) { routeKey(e); return; }
   if (e.key === "Escape" && G && G.menuOpen) { closeHexMenu(); return; }

@@ -19,6 +19,8 @@ RE_FINISHED = re.compile(
     r'Triggered by: Player ([-\d]+)\. Final Returns: \[([^\]]+)\]'
     r'(?:\.? ?Intermediate Rewards: \[([^\]]+)\], Rewarded Steps: (\d+))?'
 )
+# Under traders_shortfall_points: the points each player lost for missing meeples.
+RE_POINTS_LOST = re.compile(r'Points Lost for Missing Meeples: \[([^\]]+)\]')
 RE_RECEIVED = re.compile(
     r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] LEARNER \((Bootstrap|MCTS)\) RECEIVED GAME '
     r'#(\d+)/(\d+)\. Length: (\d+) moves\. Returns: \[([^\]]+)\]'
@@ -218,6 +220,7 @@ def parse_log(path):
                     'is_win': is_win,
                     'is_remote': int(actor) >= 100000,
                     'is_bootstrap': is_bootstrap,
+                    'points_lost': (lambda p: parse_returns(p[1]) if p else None)(RE_POINTS_LOST.search(line)),
                 })
                 continue
 
@@ -784,6 +787,43 @@ def print_search_cost(search_costs, window=25):
               f'hit rate {sum(c["hit_rate"] for c in local)/len(local):.3f}')
         print(f'  Remote : {len(remote):{cw}d} games, {sum(c["sims"] for c in remote)/len(remote):,.0f} sims/game, '
               f'hit rate {sum(c["hit_rate"] for c in remote)/len(remote):.3f}')
+
+
+def print_points_lost(mcts_games):
+    """Points paid for missing meeples (traders_shortfall_points), from the FINISHED lines,
+    so for every game, the laptop's included. --game-stats has more detail."""
+    games = [g for g in mcts_games if g.get('points_lost')]
+    if not games:
+        return
+    section('POINTS PAID FOR MISSING MEEPLES')
+
+    def mean(x):
+        return sum(x) / len(x) if x else 0.0
+
+    def line(label, gs):
+        if not gs:
+            return
+        every = [v for g in gs for v in g['points_lost']]
+        won = [g for g in gs if g['is_win'] and max(g.get('returns') or [0]) >= 1.0]   # not ties
+        top = [g['returns'].index(max(g['returns'])) for g in won]
+        split = (f"{mean([g['points_lost'][w] for g, w in zip(won, top)]):6.1f} / "
+                 f"{mean([v for g, w in zip(won, top) for i, v in enumerate(g['points_lost']) if i != w]):.1f}"
+                 if won else '-')
+        print(f'  {label:<24} {len(gs):6d}  {mean(every):10.1f}  {split:>15}  '
+              f"{pct(sum(not any(g['points_lost']) for g in gs), len(gs)):>9}  "
+              f"{max(every):5.0f}")
+
+    print(f'  {"":<24} {"games":>6}  {"per player":>10}  {"winner / others":>15}  {"nobody":>9}  {"most":>5}')
+    wins = [g for g in games if g['is_win']]
+    line('Ended naturally', wins)
+    line('  by Timbuktu', [g for g in wins if 'Timbuktu' in g.get('reason', '')])
+    line('  by rare goods', [g for g in wins if 'Rare' in g.get('reason', '')])
+    line('Stopped at the move limit', [g for g in games if not g['is_win']])
+    if len(wins) >= 30:
+        print('  Over the run (natural endings, in thirds) -- falling = learning to avoid it:')
+        for k, name in enumerate(('first third', 'middle third', 'last third')):
+            line('  ' + name, wins[k * len(wins) // 3:(k + 1) * len(wins) // 3])
+    print('  nobody = games where no player lost points; most = the most one player lost.')
 
 
 def print_trigger_vs_winner(mcts_games):
@@ -1586,6 +1626,8 @@ def report(data, window=50, show_early_terminations=False, batch_size_arg=None):
         print_win_timeout_comparison(mcts_games, sample_n=5)
         print_trigger_vs_winner(mcts_games)
         print_value_trajectory(mcts_games, data.get('value_checks', []))
+
+    print_points_lost(mcts_games)
 
     # ── No-kill experiment ────────────────────────────────────────────────────
     no_kill_games = data.get('no_kill_games', {})

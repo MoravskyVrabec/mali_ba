@@ -726,6 +726,8 @@ def main():
     else:
         tf.config.set_visible_devices([], "GPU")
 
+    from mali_ba.engine_check import require_engine_rules
+    require_engine_rules(args.config_file)
     game = pyspiel.load_game("mali_ba", {"config_file": args.config_file})
     shape = game.observation_tensor_shape()
     nseats = game.num_players()

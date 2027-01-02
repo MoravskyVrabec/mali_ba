@@ -299,6 +299,8 @@ def main():
         if not hasattr(actor_args, _k):
             setattr(actor_args, _k, _v)
     initial_game_params = config['initial_game_params']
+    from mali_ba.engine_check import require_engine_rules
+    require_engine_rules(initial_game_params['config_file'])
 
     # --- Optional batched inference server on this machine's GPU ---------------
     # Unlike the trainer host, this process has no direct source of weights: they

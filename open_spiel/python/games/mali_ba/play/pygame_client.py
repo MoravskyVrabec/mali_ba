@@ -294,6 +294,8 @@ class Client:
         self.tool_buttons = []       # [(rect, "routes" | "names")]
         self.city_fonts = {}
         self.confirm_end = False     # the "end the game?" box is open
+        self.ask_pay = None          # the move whose missing meeples cost points, while asking
+        self.pay_buttons = []        # [(rect, "pay" | "cancel")]
         self.end_rect = None
         self.result_btn = None       # the score box's Hide / Open summary >> button
         self.new_btn = None          # the score box's New game (W) button
@@ -520,7 +522,13 @@ class Client:
     def moves_at(self, h):
         return [m for m in self.my_moves() if m.get("hex") and HexCoord(*m["hex"]) == h]
 
-    def send_move(self, m):
+    def send_move(self, m, agreed=False):
+        """Sends a move. An upgrade or route with too few meeples around costs points (rule
+        traders_shortfall_points): ask first. Cancel sends nothing, so the player can
+        choose again; from the route chooser it goes back there."""
+        if m.get("missing") and not agreed:
+            self.ask_pay = m
+            return
         cur = self.view["current_seat"]
         conn = self.conns.get(cur)
         if conn is None:
@@ -533,8 +541,19 @@ class Client:
         self.route_filter = set()
         self.status = "sent: " + m["label"]
 
+    def answer_pay(self, pay):
+        m, self.ask_pay = self.ask_pay, None
+        if pay and m:
+            self.send_move(m, agreed=True)
+
     # -- input --
     def click(self, pos):
+        if self.ask_pay:                     # modal, above everything else
+            for r, what in self.pay_buttons:
+                if r.collidepoint(pos):
+                    self.answer_pay(what == "pay")
+                    break
+            return
         if self.gm:                          # the goods popup is modal too
             self.goods_click(pos)
             return
@@ -645,6 +664,12 @@ class Client:
             self.draw_routes()
         if self.confirm_end:
             self.draw_confirm_end()
+        # The question goes away if that move is no longer on offer (a restart, the end).
+        if self.ask_pay and not any(m.get("action") == self.ask_pay["action"]
+                                    and m.get("missing") == self.ask_pay["missing"] for m in self.my_moves()):
+            self.ask_pay = None
+        if self.ask_pay:
+            self.draw_ask_pay()
         pygame.display.flip()
 
     def draw_board(self, highlight, selected):
@@ -834,6 +859,35 @@ class Client:
             label = "End game" if what == "end" else "Keep playing"
             tw = self.font.size(label)[0]
             self.text(label, r.centerx - tw // 2, r.y + 9, self.font, WHITE if what == "end" else BLACK)
+
+    def draw_ask_pay(self):
+        m = self.ask_pay
+        w, h = self.screen.get_size()
+        shade = pygame.Surface((w, h), pygame.SRCALPHA)
+        shade.fill((30, 25, 20, 120))
+        self.screen.blit(shade, (0, 0))
+        pts = plural(m["missing_points"], "point")
+        box = pygame.Rect(0, 0, 440, 150)
+        box.center = (w // 2, h // 2)
+        pygame.draw.rect(self.screen, (251, 248, 241), box, border_radius=10)
+        pygame.draw.rect(self.screen, DARK_GRAY, box, 1, border_radius=10)
+        self.text(f"Pay {pts} for {plural(m['missing'], 'missing meeple')}?", box.x + 18, box.y + 16, self.big)
+        what = "upgrade" if m["kind"] == "upgrade" else "trade route"
+        self.text(f"Your {what} must remove more meeples than there are nearby.", box.x + 18, box.y + 50,
+                  self.small, DARK_GRAY)
+        self.text(f"The {pts} will come off your final score.", box.x + 18, box.y + 66, self.small, DARK_GRAY)
+        cancel = pygame.Rect(box.right - 322, box.bottom - 48, 130, 32)
+        pay = pygame.Rect(box.right - 180, box.bottom - 48, 162, 32)
+        self.pay_buttons = [(cancel, "cancel"), (pay, "pay")]
+        pos = pygame.mouse.get_pos()
+        for r, k in self.pay_buttons:
+            hov = r.collidepoint(pos)
+            fill = ((200, 40, 40) if hov else (155, 44, 44)) if k == "pay" else (YELLOW if hov else LIGHT_GRAY)
+            pygame.draw.rect(self.screen, fill, r, border_radius=6)
+            pygame.draw.rect(self.screen, DARK_GRAY, r, 1, border_radius=6)
+            label = f"Pay {pts} (P)" if k == "pay" else "Cancel (Esc)"
+            self.text(label, r.centerx - self.font.size(label)[0] // 2, r.y + 9, self.font,
+                      WHITE if k == "pay" else BLACK)
 
     def send_end_game(self):
         # a seat's connection; a spectator's only for a game with no humans (the server checks)
@@ -1036,6 +1090,8 @@ class Client:
             line2 = f"posts left {posts}"
             if p:
                 line2 = f"sets {p['set_points']} pts \u00b7 {p['total']} goods, {p['kinds']} kinds \u00b7 " + line2
+                if p.get("missing"):
+                    line2 += f" \u00b7 missing meeples \u2212{p['missing_points']} pts"
             y = self.text(line2, x + 20, y, self.small, DARK_GRAY, mw - 20)
             if rows == 3:
                 px_ = self.draw_pips(p["regions"]["list"], x + 20, y + 2, 9)
@@ -1389,7 +1445,9 @@ class Client:
         if move is None:
             return False, "These centers pass the checks here, but the engine doesn't offer this route.", True, None
         cities = move.get("cities") or []
-        return True, f"Valid route: {n} centers" + (f" ({', '.join(cities)})" if cities else "") + ".", False, move
+        return True, (f"Valid route: {n} centers" + (f" ({', '.join(cities)})" if cities else "") + "."
+                      + (f" Costs {move['missing_points']} points: {plural(move['missing'], 'missing meeple')}."
+                         if move.get("missing") else "")), False, move
 
     def sync_routes(self):
         """Open the chooser when a route may be declared (once per offer); close it after."""
@@ -2015,7 +2073,8 @@ class Client:
             if c.get("more"):
                 what = f" for {REMOVAL_FOR[c['more_reason']]}" if c.get("more_reason") else ""
                 lines.append(f"({c['more']} more{what} after {'this' if c['left'] == 1 else 'these'})")
-            lines.append("If they run out, each missing meeple costs goods." if c.get("pays")
+            lines.append(f"If they run out, each missing meeple costs {plural(c['points'], 'point') if c.get('points') else 'goods'}."
+                         if c.get("pays")
                          else "If they run out, the rest are waived.")
             return lines
         if c["kind"] == "shortfall_payment":
@@ -2114,6 +2173,10 @@ class Client:
         dragging, last = False, None
         while True:
             for e in pygame.event.get():
+                if self.ask_pay and e.type in (pygame.KEYDOWN, pygame.MOUSEWHEEL):
+                    if e.type == pygame.KEYDOWN and e.key in (pygame.K_ESCAPE, pygame.K_p):
+                        self.answer_pay(e.key == pygame.K_p)
+                    continue                         # the question takes every key
                 if e.type == pygame.KEYDOWN and self.gm and not self.confirm_end:
                     self.goods_key(e)                # the goods popup takes every key
                     continue

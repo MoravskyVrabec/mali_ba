@@ -500,6 +500,7 @@ void Mali_BaState::ClearAllState() {
         player_goods.clear();
     }
     
+    missing_meeples_.fill(0);
     next_route_id_ = 1;
 
     // End-of-game bookkeeping, so a reset game can end again.

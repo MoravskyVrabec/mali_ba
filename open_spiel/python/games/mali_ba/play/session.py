@@ -49,6 +49,7 @@ import time
 from mali_ba.play.bots import make_bot
 from mali_ba.play.describe import common_goods_list, describe_action, parse_hex, rare_goods_list
 from mali_ba.play.goods import (DEFAULT_REGION_COLORS, GoodsSummarizer, annotate_choices,
+                                 annotate_shortfall, missing_text,
                                  read_rules, region_colors_from_ini, regions_from_ini,
                                  route_rules_from_ini, set_rules_from_ini)
 
@@ -147,7 +148,9 @@ class GameSession:
         self.rare_list = rare_goods_list(self.game)
         cfg = board_config(self.game, config_file)
         self._city_names = {tuple(c["location"]): c["name"] for c in cfg["cities"]}
-        self._goods = GoodsSummarizer(cfg["cities"], cfg["regions"], read_rules(config_file))
+        rules = read_rules(config_file)
+        self._goods = GoodsSummarizer(cfg["cities"], cfg["regions"], rules)
+        self._shortfall = rules["shortfall"]   # points for missing meeples, or None
         self._set_rules = cfg["set_rules"]
 
         self.seats = []
@@ -240,6 +243,7 @@ class GameSession:
                  for a in self.state.legal_actions()]
         if any(m["kind"] == "declare_route" for m in moves):
             self._add_route_hexes(moves, sj)
+        annotate_shortfall(moves, sj, self._shortfall)
         return annotate_choices(moves, sj, self.current_seat(), self._set_rules)
 
     def choice_info(self, state_json=None):
@@ -272,6 +276,7 @@ class GameSession:
             return {"kind": "meeple_removal", "hex": list(parse_hex(mid["removalHex"])),
                     "left": mid.get("removalLeft", 0), "more": more,
                     "pays": bool(mid.get("removalPays")),
+                    "points": mid.get("shortfallPoints", 0),   # each costs points, not goods
                     "reason": "mancala" if reason == "post" and more else reason,
                     "more_reason": "post" if reason == "post" and more else None}
         if phase == "SHORTFALL_PAYMENT" and mid.get("removalHex"):
@@ -624,6 +629,11 @@ class GameSession:
         if desc["kind"] == "declare_route":
             self._add_route_hexes([desc], sj)
         self.state.apply_action(a)
+        if self._shortfall:          # what the move's missing meeples cost, as it happened
+            was = (sj.get("missingMeeples") or [0] * len(self.seats))[seat]
+            now = (self.state_json().get("missingMeeples") or [0] * len(self.seats))[seat]
+            if now > was:
+                desc["label"] += "  " + missing_text(now - was, self._shortfall["points"])
         rec = {"n": len(self.history), "seat": seat, "action": int(a),
                "name": desc["name"], "kind": desc["kind"], "label": desc["label"],
                "t": time.time()}

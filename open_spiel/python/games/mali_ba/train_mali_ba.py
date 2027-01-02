@@ -604,6 +604,11 @@ def ini_rules_version(config_file):
         return None
 
 
+def points_lost_text(mali_ba_state):
+    from mali_ba.engine_check import points_lost_text as text   # pyspiel: not at import time
+    return text(mali_ba_state)
+
+
 def settings_lines(config_file):
     """The run's command, code version and every line of its ini that sets something, for
     the log (tools/game_report.py rebuilds the ini from them to replay the games)."""
@@ -1538,6 +1543,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 f"Triggered by: Player {trigger_player}. Final Returns: {returns}. "
                 f"Intermediate Rewards: [{', '.join(formatted_rewards)}], "
                 f"Rewarded Steps: {non_zero_reward_steps}"
+                + points_lost_text(mali_ba_state_terminal)
             )
 
         # Delete replay temp file if not already saved (non-terminal exit or category not needed)
@@ -1741,6 +1747,7 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
             f"Final Returns: {list(returns)}. "
             f"Intermediate Rewards: [{', '.join(formatted_rewards)}], "
             f"Rewarded Steps: {non_zero_reward_steps}"
+            + points_lost_text(terminal_state)
         )
 
         # End-of-game diagnostic: per-player goods and route coverage
@@ -3065,6 +3072,8 @@ if __name__ == "__main__":
     # As read at the start of the run: command-line flags override some of it, and the
     # values in force for those are in the list below.
     print('\n'.join(settings_lines(parsed_args.config_file)))
+    from mali_ba.engine_check import require_engine_rules
+    require_engine_rules(parsed_args.config_file)
     print()
     print('--- MLTraining parameters (Ctrl-C to abort) ---')
     print(f'  replay_buffer_size          : {parsed_args.replay_buffer_size:,}')
