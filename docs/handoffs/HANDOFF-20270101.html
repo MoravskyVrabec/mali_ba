@@ -136,13 +136,15 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
   <p class="sub">Continues <a href="HANDOFF-20261230.html">the 30 December handoff</a>. Written for the agent who picks this up in a new chat. Since then: E001-010 to E001-013, a search fix for passed-up endings, two search ideas that didn't pay off, a new rule set (E002), new reports on how games play out, and a drop in natural wins that appears as soon as training starts.</p>
 
   <div class="status">
-    <h3>Where things stand (1 January 2027, 18:45)</h3>
+    <h3>Where things stand (1 January 2027, 23:05)</h3>
     <ul>
-      <li><strong>E002-002 is running</strong> on the desktop, with the laptop helping (32 workers). It started at 18:17 and is set for 10,000 games. Log: <code>train_runE002-002.log</code>.</li>
+      <li><strong>E002-003 is running</strong> on the desktop only (68 actors), started 23:00 on 1 January and set for 10,000 games. It starts from E002-002 and keeps the E002 buffer, learning rate 0.0002 and no warm-up; guidance goes from 0.15 to 0.05. Log: <code>train_runE002-003.log</code>.</li>
       <li><strong>Don't edit the live ini, trainer or engine while it runs.</strong> Replacement workers re-read them from disk.</li>
-      <li><strong>First job when it stops: the match in <a href="#next">section 6</a></strong>, run 013's weights against the E002-002 weights under the new rules.</li>
-      <li><strong>Everything is committed and pushed</strong> (<code>main</code> at <code>9f688c6</code>) except this handoff and Rob's ini edits for E002-002: <code>near_win_pool_fraction</code> 0.08 → 0.01, guidance decay from game 2,000 to 8,000 (was 1,000 to 5,000).</li>
-      <li><strong>Starting point for any E002 run: E001-013's weights</strong> (Rob's decision), until an E002 model beats them.</li>
+      <li><strong>First job when it stops: matches</strong> of E002-003 against E002-002 and against E001-013. Use the command in <a href="#next">section 6</a> with the model names changed.</li>
+      <li><strong>E002-002 is level with 013 or slightly ahead.</strong> It won 80 of 215 natural games (37%, likely range 31–44%, equal is 33%). Rob stopped the match after 267 of 600 games. E002-002 plays one seat and 013 plays two, so the raw score of 80–135 is not a heavy loss.</li>
+      <li><strong>The early drop in natural wins reversed.</strong> E002-002 went from about 60% in its first hour to 72–75% after 90 minutes (desktop games, grouped by start time).</li>
+      <li><strong>Rob's ini edits for E002-002 and the first version of this handoff are pushed</strong> (<code>ff9acbd</code>): <code>near_win_pool_fraction</code> 0.08 → 0.01, guidance decay from game 2,000 to 8,000 (was 1,000 to 5,000).</li>
+      <li><strong>Starting point for the next run: E002-003</strong> if it wins its matches, otherwise E002-002.</li>
     </ul>
   </div>
 
@@ -175,7 +177,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
     <tr><td>Trainer, ini, weights, tools</td><td><code>open_spiel/python/games/mali_ba/</code> in the repo</td></tr>
     <tr><td>Logs, buffers, built engine</td><td><code>/media/robp/UD/Projects/open_spiel/</code></td></tr>
     <tr><td>Buffers</td><td><code>mali_ba_buffer.E002.pkl.gz</code> (E002 runs), <code>mali_ba_buffer.E001.pkl.gz</code> (old rules; don't use for E002)</td></tr>
-    <tr><td>Match logs</td><td><code>match_points_0_30_70.log</code>, <code>match_013_vs_011.log</code></td></tr>
+    <tr><td>Match logs</td><td><code>match_points_0_30_70.log</code>, <code>match_013_vs_011.log</code>, <code>match_E002-002_vs_E001-013.log</code></td></tr>
   </table></div>
   <p>Other branches, each with its own folder next to the main repo:</p>
   <div class="table-wrap"><table>
@@ -252,19 +254,20 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
 
   <h2 id="next">6. Next steps</h2>
   <ol class="steps">
-    <li><h3>When E002-002 stops: is the trained model stronger?</h3>
+    <li><h3>When E002-003 stops: is it stronger than E002-002 and 013?</h3>
     <p>Stop training on both machines first. About an hour and a half on the desktop.</p>
     <pre><code>conda activate mali_ba
 O=/media/robp/UD/Projects/open_spiel
 export PYTHONPATH=$O/build/python:$O:$O/open_spiel/python/games
 cd /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba
-python -u ab_eval.py --agent_a mali_ba_agent_vE002-002.weights.h5 \
+python -u ab_eval.py --agent_a mali_ba_agent_vE002-003.weights.h5 \
   --agent_b mali_ba_agent_vE001-013.weights.h5 \
   --mover_relative_a --mover_relative_b --end_search_a --end_search_b \
   --uct_c 0.5 --heuristic_weight 0 --sims 300 --games 600 --gpu \
-  --config_file $PWD/mali_ba.ini 2&gt;&amp;1 | tee $O/match_E002-002_vs_E001-013.log</code></pre>
+  --config_file $PWD/mali_ba.ini 2&gt;&amp;1 | tee $O/match_E002-003_vs_E001-013.log</code></pre>
+      <p>Set <code>O</code> first, or the log isn't saved. Leave <code>--inference_servers</code> at 1: Rob tried 2 per model and it was slower.</p>
     <p>A is the trained model, in one seat of three; equal strength is 33% of natural wins. With about 500 decided games, 38% or more means training helped and 29% or less means it hurt. Anything between is too close to call.</p></li>
-    <li><h3>Act on the result</h3><p><strong>If 013 wins clearly:</strong> restart from 013's weights, keep the E002 buffer, and halve the learning rate to 0.0001. Change nothing else, so the cause is clear. <strong>If the trained model holds its own or wins:</strong> carry on from it, and judge by matches, not by the natural-win rate.</p></li>
+    <li><h3>Act on the result</h3><p><strong>If E002-003 clearly beats E002-002 or 013:</strong> carry on from it. <strong>If it doesn't:</strong> halve the learning rate to 0.0001 and change nothing else, so the cause is clear. Judge by matches, not by the natural-win rate.</p></li>
     <li><h3>Judge the E002 rules</h3><p>Once a run is stable, compare it with E001-013 using the game report. Is 5 points the right price? Do meeples get sparse near the end and not at round 20? Do opponents react to a race now that the score shows more?</p></li>
     <li><h3>Paperwork</h3><p>Rules tracker sheet (filled only to E001-007), a rules document for 0.9E02 once Rob settles it, <code>TODO.md</code> and <code>docs/README.md</code> (both behind), and the merged branch folders.</p></li>
     <li><h3>Ideas not started</h3><p>A network input that shows the end has been triggered. A rule to help long games finish, or to put meeples back on a dry board.</p></li>
@@ -291,5 +294,5 @@ python -m mali_ba.play.test_traders</code></pre>
   <pre><code>powerprofilesctl set balanced
 echo 60 | sudo tee /sys/devices/system/cpu/intel_pstate/max_perf_pct</code></pre>
 
-  <footer>Started 1 January 2027, 18:45, while E002-002 was running. Update it with the match result. Continues <a href="HANDOFF-20261230.html">HANDOFF-20261230</a>.</footer>
+  <footer>Started 1 January 2027, 18:45, while E002-002 was running; updated about 23:05 with the match result and the start of E002-003. Continues <a href="HANDOFF-20261230.html">HANDOFF-20261230</a>.</footer>
 </main>
