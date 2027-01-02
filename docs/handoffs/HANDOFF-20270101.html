@@ -1,0 +1,295 @@
+<title>Mali-Ba Handoff: E002 Rules, Points for Missing Meeples, Training Check</title>
+<meta name="description" content="1 January 2027: runs E001-010 to E001-013, the E002 rule set, new game reports, and an open question about whether training is helping under the new rules.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --ink: #1c2130;
+  --muted: #586073;
+  --rule: #dad8cf;
+  --accent: #2c3c8c;
+  --accent-soft: #e5e8f5;
+  --ochre: #9a5a0e;
+  --ochre-soft: #f6ead8;
+  --good: #2a7349;
+  --good-soft: #e1f0e6;
+  --bad: #a23626;
+  --code-bg: #eeede6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131a;
+    --surface: #191c26;
+    --ink: #e5e6eb;
+    --muted: #9aa0b1;
+    --rule: #2c3041;
+    --accent: #a5b4ff;
+    --accent-soft: #222949;
+    --ochre: #e3a54e;
+    --ochre-soft: #33281a;
+    --good: #72c695;
+    --good-soft: #1b3326;
+    --bad: #e7846f;
+    --code-bg: #20232f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131a;
+  --surface: #191c26;
+  --ink: #e5e6eb;
+  --muted: #9aa0b1;
+  --rule: #2c3041;
+  --accent: #a5b4ff;
+  --accent-soft: #222949;
+  --ochre: #e3a54e;
+  --ochre-soft: #33281a;
+  --good: #72c695;
+  --good-soft: #1b3326;
+  --bad: #e7846f;
+  --code-bg: #20232f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-inline: 16px;
+}
+main { max-width: 880px; margin: 0 auto; padding-block: 40px 80px; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; font-weight: 600; }
+h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 1.4rem; margin: 56px 0 14px; padding-top: 18px; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.08rem; margin: 30px 0 8px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+code, .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; line-height: 1.5; margin: 0 0 16px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.eyebrow { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.status {
+  background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--good);
+  border-radius: 6px; padding: 16px 18px; margin: 24px 0;
+}
+.status h3 { margin: 0 0 8px; }
+.status p:last-child, .status ul:last-child { margin-bottom: 0; }
+.note {
+  background: var(--ochre-soft); border-left: 4px solid var(--ochre); border-radius: 6px;
+  padding: 12px 16px; margin: 18px 0;
+}
+.note p:last-child { margin-bottom: 0; }
+nav.toc { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; }
+nav.toc ol { margin: 0; columns: 2; column-gap: 32px; }
+nav.toc li { margin-bottom: 4px; break-inside: avoid; }
+.table-wrap { overflow-x: auto; margin: 0 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; background: var(--surface); }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.03em; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hl td { background: var(--accent-soft); }
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--rule); }
+.timeline > li { position: relative; padding: 0 0 22px 22px; max-width: none; }
+.timeline > li::before {
+  content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--surface); border: 2px solid var(--accent);
+}
+.timeline .when { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); }
+.timeline h3 { margin: 2px 0 6px; }
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+.tag.good { background: var(--good-soft); color: var(--good); }
+.tag.bad { background: var(--ochre-soft); color: var(--ochre); }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding: 14px 16px 6px 54px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; max-width: none; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: var(--surface); font-weight: 600; font-size: 0.85rem; display: grid; place-items: center;
+}
+.steps h3 { margin: 0 0 6px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 0.92rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+footer { margin-top: 56px; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 560px) {
+  nav.toc ol { columns: 1; }
+  h1 { font-size: 1.6rem; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 6px; }
+}
+</style>
+
+<main>
+  <div class="eyebrow">Mali-Ba · handoff · 1 January 2027</div>
+  <h1>E002 rules in training; first question: is training helping?</h1>
+  <p class="sub">Continues <a href="HANDOFF-20261230.html">the 30 December handoff</a>. Written for the agent who picks this up in a new chat. Since then: E001-010 to E001-013, a search fix for passed-up endings, two search ideas that didn't pay off, a new rule set (E002), new reports on how games play out, and a drop in natural wins that appears as soon as training starts.</p>
+
+  <div class="status">
+    <h3>Where things stand (1 January 2027, 18:45)</h3>
+    <ul>
+      <li><strong>E002-002 is running</strong> on the desktop, with the laptop helping (32 workers). It started at 18:17 and is set for 10,000 games. Log: <code>train_runE002-002.log</code>.</li>
+      <li><strong>Don't edit the live ini, trainer or engine while it runs.</strong> Replacement workers re-read them from disk.</li>
+      <li><strong>First job when it stops: the match in <a href="#next">section 6</a></strong>, run 013's weights against the E002-002 weights under the new rules.</li>
+      <li><strong>Everything is committed and pushed</strong> (<code>main</code> at <code>9f688c6</code>) except this handoff and Rob's ini edits for E002-002: <code>near_win_pool_fraction</code> 0.08 → 0.01, guidance decay from game 2,000 to 8,000 (was 1,000 to 5,000).</li>
+      <li><strong>Starting point for any E002 run: E001-013's weights</strong> (Rob's decision), until an E002 model beats them.</li>
+    </ul>
+  </div>
+
+  <nav class="toc"><ol start="0">
+    <li><a href="#rob">Working with Rob</a></li>
+    <li><a href="#where">Where everything is</a></li>
+    <li><a href="#rules">The E002 rule set</a></li>
+    <li><a href="#training">E002 training: the open question</a></li>
+    <li><a href="#earlier">Earlier results in this stretch</a></li>
+    <li><a href="#tools">New tools and log contents</a></li>
+    <li><a href="#next">Next steps and the match command</a></li>
+    <li><a href="#cmds">Command reference</a></li>
+  </ol></nav>
+
+  <h2 id="rob">0. Working with Rob (standing rules)</h2>
+  <ul>
+    <li><strong>Never compile the C++ engine.</strong> Rob builds it; hand over the build and check commands.</li>
+    <li><strong>Commit and push only when asked.</strong></li>
+    <li><strong>Rob starts and stops training and the laptop's workers.</strong> Matches and analysis have been run for Rob on request.</li>
+    <li><strong>No comments on the same line as a setting in ini files.</strong></li>
+    <li><strong>Don't change the rules document yet.</strong> It describes 0.9E01; E002 has no document.</li>
+    <li><strong>Game features go into both clients</strong>, web and pygame, each tested against a live game.</li>
+    <li>The laptop can be read with <code>ssh laptop-ro</code>; nothing can be changed there that way.</li>
+  </ul>
+
+  <h2 id="where">1. Where everything is</h2>
+  <div class="table-wrap"><table>
+    <tr><th>What</th><th>Path</th></tr>
+    <tr><td>Main repo (branch <code>main</code>)</td><td><code>/media/robp/UD/Projects/mali_ba</code></td></tr>
+    <tr><td>Trainer, ini, weights, tools</td><td><code>open_spiel/python/games/mali_ba/</code> in the repo</td></tr>
+    <tr><td>Logs, buffers, built engine</td><td><code>/media/robp/UD/Projects/open_spiel/</code></td></tr>
+    <tr><td>Buffers</td><td><code>mali_ba_buffer.E002.pkl.gz</code> (E002 runs), <code>mali_ba_buffer.E001.pkl.gz</code> (old rules; don't use for E002)</td></tr>
+    <tr><td>Match logs</td><td><code>match_points_0_30_70.log</code>, <code>match_013_vs_011.log</code></td></tr>
+  </table></div>
+  <p>Other branches, each with its own folder next to the main repo:</p>
+  <div class="table-wrap"><table>
+    <tr><th>Branch</th><th>Folder</th><th>State</th></tr>
+    <tr><td><code>search-points</code></td><td><code>mali_ba_points</code></td><td>Pushed. Tested, no gain. Not to be merged.</td></tr>
+    <tr><td><code>search-threats</code></td><td><code>mali_ba_threats</code></td><td><strong>Not committed, only on this computer.</strong> Works, but no benefit in a small test.</td></tr>
+    <tr><td><code>search-endgame</code>, <code>two-inference-servers</code></td><td><code>mali_ba_endgame</code>, <code>mali_ba_two_servers</code></td><td>Merged. The folders can go, with Rob's go-ahead.</td></tr>
+  </table></div>
+
+  <h2 id="rules">2. The E002 rule set (0.9E02 in the ini)</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Rule</th><th>E001-013</th><th>E002</th><th>Setting</th></tr>
+    <tr><td>Price of a missing meeple</td><td>2 common goods or 1 rare</td><td><strong>5 points, no goods</strong></td><td><code>traders_shortfall_points</code> (0 = goods)</td></tr>
+    <tr><td>Largest set of goods</td><td>8 types</td><td><strong>12 types</strong></td><td><code>set_max_kinds</code></td></tr>
+    <tr><td>Points by types in a set</td><td>1, 3, 6, 11, 19, 30, 45, 60</td><td><strong>1, 3, 6, 10, 15, 21, 28, 36, 44, 52, 60, 68</strong></td><td><code>score_unique_goods</code></td></tr>
+  </table></div>
+  <p>Unchanged: a post removes 1 meeple (2 up to E001-011), one last turn each, starting goods 0, 1, 1, and only the two best sets score.</p>
+  <ul>
+    <li><strong>The goal:</strong> meeples should get sparse only near the end of a typical game, and players should feel the pressure of an opponent racing to finish.</li>
+    <li><strong>Why points:</strong> in E001-013, 76% of the goods held at the end scored in no set, so paying with goods cost almost nothing at any sensible price.</li>
+    <li><strong>Why bigger sets:</strong> 64% of players reached the 120-point maximum, and sets decided only 7% of games.</li>
+    <li><strong>Bots aren't asked</strong> whether to pay: the cost is part of the upgrade or route, and the search sees the score drop. Human players get a "pay points or cancel" question in both clients.</li>
+    <li>The engine refuses a points list in which a type adds less than the one before it.</li>
+    <li><code>engine_check.py</code> stops the trainer, the remote workers, <code>ab_eval.py</code> and the game server if the built engine is too old for the points rule.</li>
+  </ul>
+
+  <h2 id="training">3. E002 training: the open question <span class="tag bad">unresolved</span></h2>
+  <p>Natural wins (games ended by a win condition, not the 500-move limit) fall as soon as training starts. Desktop games, <strong>grouped by when they started</strong>:</p>
+  <div class="table-wrap"><table>
+    <tr><th>Games</th><th class="n">Natural wins</th><th class="n">Average length</th></tr>
+    <tr class="hl"><td>E002-001, first 20 minutes, before any training</td><td class="n">82%</td><td class="n">314 moves</td></tr>
+    <tr><td>E002-001, the next 30 minutes, training</td><td class="n">61%</td><td class="n">385 moves</td></tr>
+    <tr><td>E002-002, first 5 minutes, training from the start (128 games)</td><td class="n">64%</td><td class="n">–</td></tr>
+    <tr><td>E001-013, first 50 minutes, old rules</td><td class="n">47%</td><td class="n">408 moves</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>The rules themselves help.</strong> The 82% is E001-013's network, untrained on E002, playing under the new rules. Guidance (0.2) also differed from E001-013 (0), but earlier runs at 0.1–0.2 only reached about 30%.</li>
+    <li><strong>First explanation, now doubtful:</strong> with a new buffer the small near-win pool fills first, so about 48% of each E002-001 batch came from move-limit games. E002-002 cut that to about 13%, and the drop appeared anyway.</li>
+    <li><strong>Current suspect:</strong> training itself, perhaps a learning rate (0.0002) too high for networks adapting to new rules. Not tested.</li>
+    <li><strong>A lower natural rate isn't proof of weaker play.</strong> Only a match can show that.</li>
+  </ul>
+  <h3>E002-001's games (stopped at about 1,000 self-play games)</h3>
+  <p>From 448 natural desktop games, so percentages are good to about ±5 points:</p>
+  <ul>
+    <li>Nobody lost any points in 40% of natural games. Players lost 18 points on average: winners 12, the others 22. At the move limit it was 105.</li>
+    <li>Points lost rose during the run, from 14 to 24 per player, along with game length.</li>
+    <li>Sets decided 21% of games, and 10% of players reached the maximum.</li>
+    <li>The player who ended the game won it 83% of the time. Wins by seat: 31 / 36 / 31.</li>
+  </ul>
+  <div class="note"><p><strong>Reading early results:</strong> short games finish first, so a new run always looks too good. Compare games by start time, and only where nearly all have finished. Also, E002-001's first 1,360 games were warm-up games by the rule-based player; <code>analyze_log.py</code> leaves them out of its points section.</p></div>
+
+  <h2 id="earlier">4. Earlier results in this stretch</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Match (600 games planned, 300 simulations)</th><th>Result, share of natural wins</th></tr>
+    <tr><td>E001-013 against E001-011, both with the end-of-game search</td><td>013 won 149 of 424 (35%, range 31–40%; 33% is equal). <strong>About level.</strong> Stopped at 510 games.</td></tr>
+    <tr><td>Share of each position's value taken from points: 0% / 30% / 70%</td><td>39% / 39% / 22%. <strong>No gain at 30%, clearly worse at 70%</strong>, although points predicted winners better. Offline accuracy doesn't show playing strength.</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>End-of-game search</strong> (<code>search_end_of_game = true</code>, from E001-013): players no longer pass up finishes they are winning. Its scoring values were refitted on 448 E002 games; the old ones are nearly as accurate, so they were left alone.</li>
+    <li><strong>Opponents don't react to a player racing for the Timbuktu finish</strong> (2,400 E001-013 games). Letting the search see opponents' finishing moves didn't help: the race is usually decided 5–12 rounds earlier, which is beyond the search and up to the value head. That test was small (23 games).</li>
+    <li><strong>The value head</strong> picked the winner 62% of the time in E001-013's decided games; the points leader won 70%. It was improving slowly.</li>
+    <li><strong>Dry boards</strong> (half of the next 12 mancala moves start from an empty hex): 48% of natural games in E001-013, against 68% in E001-011 with the higher post cost. Games that end by round 30 rarely run dry; those past round 40 nearly always do.</li>
+  </ul>
+
+  <h2 id="tools">5. New tools and log contents</h2>
+  <ul>
+    <li><strong><code>tools/game_report.py</code></strong>, or <code>analyze_log.py LOG --game-stats N</code>: replays desktop games and reports endings, length, missing meeples, dry boards, goods, sets, scoring and seats. Give it several logs for one column each; it then lists the settings that differ.</li>
+    <li><strong>Each log now starts with the command, code version and whole ini.</strong> The report uses that. For older logs it looks for the matching ini in git.</li>
+    <li><strong>FINISHED lines give the points each seat lost,</strong> and <code>analyze_log.py</code> has a section on them.</li>
+    <li><strong><code>check_traders.py</code></strong> checks the set scoring and points rule in the engine; <code>play/test_traders.py</code> checks them through the game session. Run both after every build.</li>
+    <li><strong>Graphics driver:</strong> Ubuntu updates it automatically. Running jobs carry on, but new ones can't use the GPU until a reboot (<code>nvidia-smi</code> reports a version mismatch).</li>
+    <li><strong>Laptop heat:</strong> capped at 60% it runs at 77–81°C. The cap resets on a reboot (section 7).</li>
+  </ul>
+
+  <h2 id="next">6. Next steps</h2>
+  <ol class="steps">
+    <li><h3>When E002-002 stops: is the trained model stronger?</h3>
+    <p>Stop training on both machines first. About an hour and a half on the desktop.</p>
+    <pre><code>conda activate mali_ba
+O=/media/robp/UD/Projects/open_spiel
+export PYTHONPATH=$O/build/python:$O:$O/open_spiel/python/games
+cd /media/robp/UD/Projects/mali_ba/open_spiel/python/games/mali_ba
+python -u ab_eval.py --agent_a mali_ba_agent_vE002-002.weights.h5 \
+  --agent_b mali_ba_agent_vE001-013.weights.h5 \
+  --mover_relative_a --mover_relative_b --end_search_a --end_search_b \
+  --uct_c 0.5 --heuristic_weight 0 --sims 300 --games 600 --gpu \
+  --config_file $PWD/mali_ba.ini 2&gt;&amp;1 | tee $O/match_E002-002_vs_E001-013.log</code></pre>
+    <p>A is the trained model, in one seat of three; equal strength is 33% of natural wins. With about 500 decided games, 38% or more means training helped and 29% or less means it hurt. Anything between is too close to call.</p></li>
+    <li><h3>Act on the result</h3><p><strong>If 013 wins clearly:</strong> restart from 013's weights, keep the E002 buffer, and halve the learning rate to 0.0001. Change nothing else, so the cause is clear. <strong>If the trained model holds its own or wins:</strong> carry on from it, and judge by matches, not by the natural-win rate.</p></li>
+    <li><h3>Judge the E002 rules</h3><p>Once a run is stable, compare it with E001-013 using the game report. Is 5 points the right price? Do meeples get sparse near the end and not at round 20? Do opponents react to a race now that the score shows more?</p></li>
+    <li><h3>Paperwork</h3><p>Rules tracker sheet (filled only to E001-007), a rules document for 0.9E02 once Rob settles it, <code>TODO.md</code> and <code>docs/README.md</code> (both behind), and the merged branch folders.</p></li>
+    <li><h3>Ideas not started</h3><p>A network input that shows the end has been triggered. A rule to help long games finish, or to put meeples back on a dry board.</p></li>
+  </ol>
+
+  <h2 id="cmds">7. Command reference</h2>
+  <p>All of these use the environment set up at the top of the match command.</p>
+  <h3>Training, as started for E002-002</h3>
+  <pre><code>python train_mali_ba.py --config_file mali_ba.ini --num_actors 68 --num_episodes 10000 \
+  --bootstrap_episodes 0 --heuristic_guidance_weight 0.2 --heuristic_guidance_weight_final 0.05 \
+  --max_simulations 800 --batch_size 128 --learning_rate 0.0002 \
+  --distributed --remote_actors 40 --queue_port 50000 \
+  --load_model_path mali_ba_agent_vE001-013.weights.h5 \
+  --save_model_path mali_ba_agent_vE002-002.weights.h5 \
+  --save_buffer_path $O/mali_ba_buffer.E002.pkl.gz \
+  --save_every 20 --replay_game 5 2&gt;&amp;1 | tee $O/train_runE002-002.log</code></pre>
+  <h3>Progress of a run</h3>
+  <pre><code>python analyze_log.py $O/train_runE002-002.log --game-stats 1000 --no-plot
+grep "FINISHED in" $O/train_runE002-002.log | grep -vc "Heuristic Actor"   # self-play games so far</code></pre>
+  <h3>After an engine build (Rob builds)</h3>
+  <pre><code>python -m mali_ba.check_traders --games 20
+python -m mali_ba.play.test_traders</code></pre>
+  <h3>Laptop heat settings (after a reboot)</h3>
+  <pre><code>powerprofilesctl set balanced
+echo 60 | sudo tee /sys/devices/system/cpu/intel_pstate/max_perf_pct</code></pre>
+
+  <footer>Started 1 January 2027, 18:45, while E002-002 was running. Update it with the match result. Continues <a href="HANDOFF-20261230.html">HANDOFF-20261230</a>.</footer>
+</main>
