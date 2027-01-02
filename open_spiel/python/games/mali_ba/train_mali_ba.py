@@ -604,6 +604,27 @@ def ini_rules_version(config_file):
         return None
 
 
+def settings_lines(config_file):
+    """The run's command, code version and every line of its ini that sets something, for
+    the log (tools/game_report.py rebuilds the ini from them to replay the games)."""
+    import shlex
+    import subprocess
+    out = ['SETTINGS command: ' + shlex.join(sys.argv)]
+    try:
+        out.append('SETTINGS code: ' + subprocess.run(
+            ['git', '-C', os.path.dirname(os.path.realpath(__file__)), 'describe', '--always', '--dirty'],
+            capture_output=True, text=True, check=True, timeout=10).stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        out.append('SETTINGS code: unknown')
+    try:
+        with open(config_file, encoding='utf-8') as f:
+            lines = [l.rstrip() for l in f if l.strip() and l.strip()[0] not in '#;']
+    except (OSError, TypeError) as e:
+        return out + [f'SETTINGS ini not recorded: {e}']
+    return (out + [f'SETTINGS ini: {config_file}, {len(lines)} lines'] + ['INI| ' + l for l in lines]
+            + ['SETTINGS end'])
+
+
 def actor_process(actor_id, game_params, args, job_queue, result_queue, games_per_actor,
                   arena=None, server_weights_queue=None, inference_slot=None):
     # --- (Delayed imports are the same and correct) ---
@@ -3040,6 +3061,10 @@ if __name__ == "__main__":
         print('Set them in [MLTraining] in the ini file or pass them as CLI arguments.')
         sys.exit(1)
 
+    print()
+    # As read at the start of the run: command-line flags override some of it, and the
+    # values in force for those are in the list below.
+    print('\n'.join(settings_lines(parsed_args.config_file)))
     print()
     print('--- MLTraining parameters (Ctrl-C to abort) ---')
     print(f'  replay_buffer_size          : {parsed_args.replay_buffer_size:,}')

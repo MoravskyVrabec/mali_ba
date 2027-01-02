@@ -7,14 +7,18 @@ prints the same report for its log.
     python open_spiel/python/games/mali_ba/tools/game_report.py LOG [LOG ...]
         [--games 300] [--procs 8] [--ini FILE] [--json OUT.json]
 
-Rules: a log does not hold its settings, so a few games are tried with today's
-mali_ba.ini and then with its earlier versions in git, newest first, until every one ends
-as logged, with the same winner. --ini skips that search.
+Rules: runs since 2027-01-02 write their whole ini into the log, and it is used. For older
+logs a few games are tried with today's mali_ba.ini and then with its earlier versions in
+git, newest first, until every one ends as logged, with the same winner. --ini skips both.
+With several logs, the settings that differ are listed at the end.
 
 Words used in the report:
   round          one turn for each of the three players
   board ran dry  from some point, at least half of the next 12 mancala moves start on an
                  empty hex (the definition of cost_trial_report.py)
+  decided by sets  with every player's points for sets of goods taken away, somebody
+                 else would have been ahead
+  maxed out      the most points the rules allow for sets of goods
   short          an upgrade or route found fewer meeples nearby than it must remove, so
                  the missing ones were paid for with goods
 """
@@ -38,7 +42,6 @@ CATEGORIES = (("build", "Posts and centers"), ("sets", "Sets of goods"),
               ("crossed", "Regions crossed"), ("control", "Region control"),
               ("longest", "Longest route"))
 LENGTHS = ((0, 20), (20, 30), (30, 40), (40, 10 ** 6))
-SET_TOP = 60          # points for a full set of eight types
 BYTES_PER_GAME = 60_000
 TEST_GAMES = 8
 
@@ -176,6 +179,8 @@ def _replay(job):
             if sum(k == 0 for _, k in lifts[i:i + 12]) >= 6:
                 dry = lifts[i][0]
                 break
+        r["goods"] = [[{k: v for k, v in j[kind][p].items() if v > 0}
+                       for kind in ("commonGoods", "rareGoods")] for p in range(n)]
         r.update(dry=dry, rounds=r["turns"] / n, decisions=len(g["moves"]), end=total, scores=scores,
                  natural=g["ending"] != "limit", winner=g["winner"], players=n,
                  trigger=d.get_game_end_triggering_player(), ending=g["ending"])
@@ -230,17 +235,86 @@ def read_games(path, wanted):
         span *= 2
 
 
-def removal_costs(ini):
-    """Meeples an upgrade and a route must remove; None under rules without that."""
+def _settings(ini):
     c = configparser.ConfigParser(strict=False, interpolation=None)
     c.read(ini)
-    flat = {k: v for s in c.sections() for k, v in c.items(s)}
+    return {k: v for s in c.sections() for k, v in c.items(s)}
+
+
+def set_rules(ini):
+    """play/goods.py's set rules for this ini, plus the most points sets can give (None
+    without limits)."""
+    from mali_ba.play.goods import set_rules_from_ini, set_score
+    r = set_rules_from_ini(ini)
+    r["top"] = (r["sets_scored"] * set_score(r["max_kinds"], r)
+                if r["max_kinds"] and r["sets_scored"] else None)
+    return r
+
+
+def add_sets(r, rules):
+    """Adds each player's scoring sets to a record; False if the engine scored otherwise."""
+    from mali_ba.play.goods import set_counts, set_score, set_sizes
+    r["sets"] = [set_sizes(set_counts(common, rare, rules), rules) for common, rare in r["goods"]]
+    return all(sum(set_score(z, rules) for z in sizes) == x.get("sets", 0)
+               for sizes, x in zip(r["sets"], r["scores"]))
+
+
+def removal_costs(ini):
+    """Meeples an upgrade and a route must remove; None under rules without that."""
+    flat = _settings(ini)
     if flat.get("meeple_removal", "classic").strip() != "traders":
         return None
     return dict(upgrade=int(flat.get("traders_remove_upgrade", 2)),
                 route=[int(x) for x in flat.get("traders_remove_route", "2,3,4,5").split(",")],
                 min_route=int(flat.get("min_hexes_for_trade_route", 3)),
                 post=int(flat.get("traders_remove_post", 2)))
+
+
+def logged_ini(path, tmp):
+    """The ini a run wrote into its log at the start (train_mali_ba.settings_lines), as a
+    file; None for logs without it (before 2027-01-02)."""
+    lines, expected = [], None
+    with open(path, errors="replace") as f:
+        for n, line in enumerate(f):
+            if line.startswith("SETTINGS ini: "):
+                m = re.search(r", (\d+) lines$", line.rstrip())
+                lines, expected = [], int(m[1]) if m else None
+            elif line.startswith("INI| "):
+                lines.append(line[5:])
+            elif line.startswith("SETTINGS end") or n > 20_000:
+                break
+    if not lines or len(lines) != expected:
+        return None
+    out = os.path.join(tmp, os.path.basename(path) + ".ini")
+    with open(out, "w") as f:
+        f.writelines(lines)
+    return out
+
+
+def _by_section(ini):
+    c = configparser.ConfigParser(strict=False, interpolation=None)
+    c.read(ini)
+    return {s: dict(c.items(s)) for s in c.sections()}
+
+
+def print_differences(columns):
+    """Rules and training settings that are not the same in every log's ini."""
+    inis = [c[5] for c in columns]
+    print("\n  SETTINGS THAT DIFFER")
+    boards = [{s: v for s, v in i.items() if s in ("Board", "Cities", "Regions")} for i in inis]
+    rows = 0
+    if any(b != boards[0] for b in boards):
+        print("    the board (hexes, regions or cities)")
+        rows += 1
+    for section in ("Rules", "Training", "MLTraining"):
+        values = [i.get(section, {}) for i in inis]
+        for k in dict.fromkeys(k for v in values for k in v):
+            if len({v.get(k) for v in values}) > 1:
+                shown = [v.get(k, "not set") for v in values]
+                print(f"    {k}: " + "  |  ".join(f"{c[0]} {x[:40]}{'...' if len(x) > 40 else ''}"
+                                                for c, x in zip(columns, shown)))
+                rows += 1
+    print("    (command-line flags can override training settings)" if rows else "    none")
 
 
 def find_rules(games, tmp):
@@ -290,7 +364,7 @@ def _short(r):
 
 
 def print_report(columns):
-    """columns: [(name, records, rules label, costs)]."""
+    """columns: [(name, records, rules label, costs, set rules, all settings)]."""
     wide = 46
 
     def head(title):
@@ -298,7 +372,7 @@ def print_report(columns):
 
     def row(label, f, fmt="{:.0f}"):
         out = []
-        for _, recs, _, costs in columns:
+        for _, recs, _, costs, *_ in columns:
             v = f(recs, costs)
             out.append("-" if v is None else v if isinstance(v, str) else fmt.format(v))
         print(f"    {label:{wide}s}" + "".join(f"{v:>12s}" for v in out))
@@ -384,16 +458,75 @@ def print_report(columns):
         row(f"Points from: {label.lower()} %", natural(lambda R, key=key: 100 * sum(
             x.get(key, 0) for r in R for x in r["scores"]) / sum(x["total"] for r in R for x in r["scores"])
             if R else None))
-    row("Players with two full sets of goods %",
-        natural(lambda R: _pct(x.get("sets", 0) >= 2 * SET_TOP for r in R for x in r["scores"])))
+
+    def hands(R):
+        return [h for r in R for h in r["goods"]]
+
+    def seats(R, won):
+        return [(r, p) for r in R if r["winner"] is not None
+                for p in range(r["players"]) if (p == r["winner"]) == won]
+
+    def pile(hand):
+        return list(hand[0].values()) + list(hand[1].values())
+    head("GOODS HELD AT THE END, per player")
+    row("Different common goods (of 15)", natural(lambda R: _mean([len(h[0]) for h in hands(R)])), "{:.1f}")
+    row("Different rare goods (of 15)", natural(lambda R: _mean([len(h[1]) for h in hands(R)])), "{:.1f}")
+    row("Common goods in all", natural(lambda R: _mean([sum(h[0].values()) for h in hands(R)])), "{:.1f}")
+    row("Rare goods in all", natural(lambda R: _mean([sum(h[1].values()) for h in hands(R)])), "{:.1f}")
+    for i, label in ((0, "common"), (1, "rare")):
+        row(f"Of each {label} good they have", natural(lambda R, i=i: _mean(
+            [n for h in hands(R) for n in h[i].values()])), "{:.1f}")
+    row("Kinds they have only one of", natural(lambda R: _mean(
+        [sum(n == 1 for n in pile(h)) for h in hands(R)])), "{:.1f}")
+    row("Goods that score in no set %", lambda R, c: (lambda N: None if not N else 100 * (
+        1 - sum(sum(z) for r in N for z in r["sets"]) / max(1, sum(sum(pile(h)) for h in hands(N)))))(
+            [r for r in R if r["natural"]]))
+
+    def size(z, i):
+        return z[i] if len(z) > i else 0
+    head("WHAT THAT MAKES IN SETS: winner / the others")
+
+    def both(f, fmt):
+        def cell(R, c):
+            N = [r for r in R if r["natural"]]
+            a, b = f(seats(N, True)), f(seats(N, False))
+            return None if a is None or b is None else f"{a:{fmt}} / {b:{fmt}}"
+        return cell
+    row("Types in the best set", both(lambda S: _mean([size(r["sets"][p], 0) for r, p in S]), ".1f"))
+    row("Types in the second set", both(lambda S: _mean([size(r["sets"][p], 1) for r, p in S]), ".1f"))
+    row("Points from sets", both(lambda S: _mean([r["scores"][p].get("sets", 0) for r, p in S]), ".0f"))
+    row("Maxed out on sets %", both(lambda S: _pct(r["maxed"][p] for r, p in S)
+                                    if S and S[0][0]["maxed"] else None, ".0f"))
+
+    def without(r):
+        t = [x["total"] - x.get("sets", 0) for x in r["scores"]]
+        return r["winner"] is not None and t[r["winner"]] < max(t)
+    head("HOW MUCH SETS MATTER")
+    row("Games decided by sets of goods %", natural(lambda R: _pct(without(r) for r in R)))
+    row("Everybody maxed out %", natural(lambda R: _pct(all(r["maxed"]) for r in R)
+                                         if R and R[0]["maxed"] else None))
+    row("Nobody maxed out %", natural(lambda R: _pct(not any(r["maxed"]) for r in R)
+                                      if R and R[0]["maxed"] else None))
+    row("All players scored the same for sets %", natural(lambda R: _pct(
+        len({x.get("sets", 0) for x in r["scores"]}) == 1 for r in R)))
+
+    head("EACH GOOD: average held per player / % of players who have any")
+    for i, label in ((0, "common"), (1, "rare")):
+        total = Counter()
+        for _, R, *_ in columns:
+            for h in hands([r for r in R if r["natural"]]):
+                total.update(h[i])
+        for good, _ in total.most_common():
+            row(f"{good} ({label})", natural(lambda R, i=i, good=good: (lambda H: None if not H else
+                f"{_mean([h[i].get(good, 0) for h in H]):.1f} / {_pct(good in h[i] for h in H):.0f}")(hands(R))))
 
     head("WHO WINS")
     row("Player who ended the game won it %", natural(lambda R: _pct(r["trigger"] == r["winner"] for r in R)))
-    for seat in range(max((r["players"] for _, R, _, _ in columns for r in R), default=3)):
+    for seat in range(max((r["players"] for _, R, *_ in columns for r in R), default=3)):
         row(f"Seat {seat + 1} won %", natural(lambda R, seat=seat: _pct(r["winner"] == seat for r in R)))
 
     print()
-    for name, R, label, costs in columns:
+    for name, R, label, costs, *_ in columns:
         took = f"post {costs['post']}, upgrade {costs['upgrade']}, routes {costs['route']}" if costs \
             else "no removal costs"
         few = sum(r["natural"] for r in R)
@@ -413,7 +546,11 @@ def run(logs, games=300, procs=8, ini=None, json_out=None):
             if not found:
                 print(f"  {name}: no complete desktop games with logged moves")
                 continue
-            rules, label = (ini, os.path.basename(ini)) if ini else find_rules(found, tmp)
+            own = None if ini else logged_ini(path, tmp)
+            if ini or own:
+                rules, label = ini or own, os.path.basename(ini) if ini else "rules from its log"
+            else:
+                rules, label = find_rules(found, tmp)
             if rules is None:
                 print(f"  {name}: no version of mali_ba.ini replays these games; give one with --ini")
                 continue
@@ -424,9 +561,16 @@ def run(logs, games=300, procs=8, ini=None, json_out=None):
             if bad:
                 print(f"  {name}: {sum(bad.values())} of {len(out)} games did not replay and are left out: {dict(bad)}")
             if good:
-                columns.append((name, good, label, costs))
+                sets = set_rules(rules)
+                if not all([add_sets(r, sets) for r in good]):
+                    print(f"  {name}: the set points here differ from the engine's; don't trust the set rows")
+                for r in good:
+                    r["maxed"] = [x.get("sets", 0) >= sets["top"] for x in r["scores"]] if sets["top"] else []
+                columns.append((name, good, label, costs, sets, _by_section(rules)))
     if columns:
         print_report(columns)
+        if len(columns) > 1:
+            print_differences(columns)
         print(f"  ({time.time() - t0:.0f} seconds)")
     if json_out:
         with open(json_out, "w") as f:
