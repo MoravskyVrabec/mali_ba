@@ -194,7 +194,7 @@ def _replay(job):
 # ── logs and rules ────────────────────────────────────────────────────────────
 def read_games(path, wanted):
     """The last `wanted` complete desktop games, reading only the end of a big log."""
-    from mali_ba.replay_games import RE_FINISHED, RE_KEY, RE_PLAY, RE_SETUP
+    from mali_ba.replay_games import RE_FINISHED, RE_KEY, RE_PLAY, RE_SETUP, is_play_line
     size, span = os.path.getsize(path), 20_000_000 + wanted * BYTES_PER_GAME
     while True:
         setups, moves, games = {}, defaultdict(list), []
@@ -204,7 +204,7 @@ def read_games(path, wanted):
                 f.readline()
             for raw in f:
                 line = raw.decode(errors="replace")
-                if " plays '" in line:
+                if is_play_line(line):
                     m = RE_PLAY.search(line)
                     if m:
                         moves[m[1], m[2]].append((int(m[3]), int(m[4]), m[5]))
@@ -230,7 +230,7 @@ def read_games(path, wanted):
                     mv, su = moves.pop((m[1], m[2]), []), setups.pop((m[1], m[2]), None)
                     if su is None or [x[0] for x in mv] != list(range(int(m[3]))):
                         continue   # laptop game, or started before the part we read
-                    w = re.search(r"Winner: Player (\d+)", line)
+                    w = re.search(r"Winner: (?:Player|Plyr) (\d+)", line)
                     games.append(dict(setup=su[0], tokens=su[1], version=su[2], moves=[x[1:] for x in mv], ending=_ending(m[4]),
                                       winner=int(w[1]) if w and _ending(m[4]) != "limit" else None))
         if len(games) >= wanted or span >= size:

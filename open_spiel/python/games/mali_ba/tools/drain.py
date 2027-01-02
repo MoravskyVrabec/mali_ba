@@ -8,17 +8,17 @@ Usage: python drain.py train_runD042.log [more logs...]
 """
 import re, sys, statistics as st
 from collections import defaultdict, Counter
-RE_PLAY = re.compile(r"Actor (\d+), Game (\d+), Move (\d+): Player (\d+) plays '([A-Za-z]+)")
-RE_FIN = re.compile(r"Actor (\d+), Game (\d+): FINISHED in (\d+) moves.*?Reason: '([^']*)'")
+RE_PLAY = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+), (?:Move|Mv) (\d+): (?:Player|Plyr) (\d+)(?: plays|:) '([A-Za-z]+)")
+RE_FIN = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+): FINISHED in (\d+) moves.*?Reason: '([^']*)'")
 COST = {"StartMancala": 1, "PlacePost": 2, "UpgradePost": 2, "DeclareRoute": 2}
 games = defaultdict(list); out = []
 for path in sys.argv[1:]:
     for line in open(path, errors="replace"):
-        if " plays '" in line:
+        if " plays '" in line or ", Mv " in line:
             m = RE_PLAY.search(line)
             if m: games[(m[1], m[2])].append(m[5])
         elif "Starting token placement" in line:
-            m = re.search(r"Actor (\d+), Game (\d+)", line)
+            m = re.search(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+)", line)
             if m: games.pop((m[1], m[2]), None)
         elif "FINISHED in" in line:
             m = RE_FIN.search(line)

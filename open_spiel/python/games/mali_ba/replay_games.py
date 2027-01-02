@@ -4,9 +4,9 @@ A game is fully determined by what its log lines record: the chance outcome
 (`SETUP layout=Setup_N`; the meeple layout and starting goods depend only on N), the
 token placements on the same SETUP line (in serpentine order per seat), and every
 main-play decision:
-    Actor 52, Game 1234: SETUP layout=Setup_540 placement=random tokens P0=(x,y,z);.. P1=..
-    Actor 52, Game 1234, Move 17: Player 1 plays 'MancalaDir_4'
-    Actor 52, Game 1234: FINISHED in 342 moves. ... Reason: '...'
+    Act 52, Gm 1234: SETUP layout=Setup_540 placement=random tokens P0=(x,y,z);.. P1=..
+    Act 52, Gm 1234, Mv 17: Plyr 1: 'MancalaDir_4'
+    Act 52, Gm 1234: FINISHED in 342 moves. ... Reason: '...'
 So each finished game can be rebuilt exactly and any board quantity measured at any
 point. Every logged move is checked against the legal moves, and the player to move
 against the log. On the first mismatch the script stops with a message naming the log,
@@ -42,13 +42,20 @@ from collections import defaultdict
 
 import pyspiel
 
-RE_KEY = re.compile(r"Actor (\d+), Game (\d+)")
-RE_PLAY = re.compile(r"Actor (\d+), Game (\d+), Move (\d+): Player (\d+) plays '([^']*)'")
-RE_SETUP = re.compile(r"Actor (\d+), Game (\d+): SETUP layout=(Setup_\d+) "
+# "Act 5, Gm 7, Mv 9: Plyr 1: 'X'" since 2027-01-02; before that "Actor 5, Game 7, Move 9: Player 1 plays 'X'".
+RE_KEY = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+)")
+RE_PLAY = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+), (?:Move|Mv) (\d+): (?:Player|Plyr) (\d+)(?: plays|:) '([^']*)'")
+
+RE_SETUP = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+): SETUP layout=(Setup_\d+) "
                       r"(?:rules=\S+ )?(?:placement=\w+ )?tokens (.*)$")
-RE_FINISHED = re.compile(r"Actor (\d+), Game (\d+): FINISHED in (\d+) moves.*?Reason: '([^']*)'")
+RE_FINISHED = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+): FINISHED in (\d+) moves.*?Reason: '([^']*)'")
 TIMEOUT_REASON = "Max game length"
 CURVE_EVERY = 50
+
+
+def is_play_line(line):
+    """True for a move line, old ("Player 1 plays 'X'") or new ("Plyr 1: 'X'") wording."""
+    return " plays '" in line or (", Mv " in line and ": Plyr " in line)
 
 
 class ReplayMismatch(Exception):
@@ -135,7 +142,7 @@ def replay_log(path, game, num_hexes, max_games, keep_going=False, progress_ever
     t0 = time.time()
     with open(path, errors="replace") as f:
         for line in f:
-            if " plays '" in line:
+            if is_play_line(line):
                 m = RE_PLAY.search(line)
                 if m:
                     moves[(m[1], m[2])].append((int(m[4]), m[5]))

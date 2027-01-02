@@ -525,7 +525,7 @@ def log_pass_diagnostic(state, player, root, actor_id, episode_num, move_count):
         extra = "(phase unavailable)"
 
     log(LogLevel.INFO,
-        f"  [PASS_DIAG] Actor {actor_id} Game {episode_num} Move {move_count} P{player}: "
+        f"  [PASS_DIAG] Act {actor_id} Gm {episode_num} Mv {move_count} P{player}: "
         f"pass={pass_visits}/{total_visits} visits ({100*pass_visits/total_visits:.0f}%) | "
         f"legal={len(legal_actions)} moves: {categories} | {extra}")
 
@@ -659,11 +659,11 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
     tf.config.set_visible_devices([], 'GPU')
     if getattr(args, 'debug', False):
         pyspiel.mali_ba.set_log_level(pyspiel.mali_ba.LogLevel.DEBUG)
-    log(LogLevel.INFO, f"Actor {actor_id} started, configured for CPU-only execution "
+    log(LogLevel.INFO, f"Act {actor_id} started, configured for CPU-only execution "
                        f"(inference arena: {'attached' if arena is not None else 'none'}).")
 
     # --- Create ONE game object and ONE model for the actor's lifetime ---
-    log(LogLevel.INFO, f"Actor {actor_id}: Initializing its game instance and model.")
+    log(LogLevel.INFO, f"Act {actor_id}: Initializing its game instance and model.")
     game = pyspiel.load_game(args.game_name, game_params)
     _place_cities, _place_timbuktu = _placement_cities(game)
     # Written on every SETUP line, so a log says which rules its games were played under.
@@ -681,11 +681,11 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 or getattr(args, 'config_file', None)
             _route_dist = RouteDistance(game, _cfg, game.num_players())
             if not _route_dist.enabled:
-                log(LogLevel.WARN, f"Actor {actor_id}: no Timbuktu/desert/coast data in "
+                log(LogLevel.WARN, f"Act {actor_id}: no Timbuktu/desert/coast data in "
                                    f"{_cfg}; aux route target off.")
                 _route_dist = None
         except Exception as e:
-            log(LogLevel.WARN, f"Actor {actor_id}: aux route target off ({e}).")
+            log(LogLevel.WARN, f"Act {actor_id}: aux route target off ({e}).")
             _route_dist = None
 
     # Batched GPU inference client -- must come after `game`, whose observation shape
@@ -699,10 +699,10 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
             _infer_client = InferenceClient(arena, game.observation_tensor_shape(),
                                             slot=inference_slot)
             log(LogLevel.INFO,
-                f"Actor {actor_id}: using batched inference server (slot {_infer_client.slot}).")
+                f"Act {actor_id}: using batched inference server (slot {_infer_client.slot}).")
         except Exception as e:
             log(LogLevel.WARN,
-                f"Actor {actor_id}: could not attach to inference server ({e}); "
+                f"Act {actor_id}: could not attach to inference server ({e}); "
                 f"falling back to local CPU inference.")
             _infer_client = None
         # Get the max game length
@@ -732,17 +732,17 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
             # measure the network's own policy/value standing on its own, so it
             # ignores the normal decay-scheduled base weight entirely.
             job_heuristic_weight = getattr(args, 'low_guidance_test_weight', 0.02)
-            log(LogLevel.INFO, f"Actor {actor_id}, Game {episode_num}: LOW-GUIDANCE-TEST game, "
+            log(LogLevel.INFO, f"Act {actor_id}, Gm {episode_num}: LOW-GUIDANCE-TEST game, "
                 f"heuristic_guidance_weight={job_heuristic_weight:.3f} (absolute override, not additive)")
         elif _rg_heuristic_override is not None:
             _base_weight = compute_heuristic_weight(_mcts_game_num, args)
             job_heuristic_weight = _base_weight + _rg_heuristic_override
-            log(LogLevel.INFO, f"Actor {actor_id}, Game {episode_num}: RARE-GOODS-FOCUSED game, "
+            log(LogLevel.INFO, f"Act {actor_id}, Gm {episode_num}: RARE-GOODS-FOCUSED game, "
                 f"heuristic_guidance_weight={job_heuristic_weight:.3f} "
                 f"(base={_base_weight:.3f} + added={_rg_heuristic_override:.3f})")
         else:
             job_heuristic_weight = compute_heuristic_weight(_mcts_game_num, args)
-            log(LogLevel.INFO, f"Actor {actor_id}, Game {episode_num}: heuristic_guidance_weight={job_heuristic_weight:.3f}")
+            log(LogLevel.INFO, f"Act {actor_id}, Gm {episode_num}: heuristic_guidance_weight={job_heuristic_weight:.3f}")
 
         # Feed the local inference server, if this machine runs one. On the trainer
         # host main() owns the weights and forwards them directly, but a remote
@@ -755,7 +755,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 server_weights_queue.put((policy_weights, value_weights))
             except Exception as _e:
                 log(LogLevel.WARN,
-                    f"Actor {actor_id}: could not publish weights to local inference "
+                    f"Act {actor_id}: could not publish weights to local inference "
                     f"server: {_e}")
 
         # Set weights on the two separate models
@@ -839,7 +839,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
         # Now do place tokens
         mali_ba_state = pyspiel.mali_ba.downcast_state(state)
         if mali_ba_state.current_phase() == pyspiel.mali_ba.Phase.PLACE_TOKEN:
-            log(LogLevel.INFO, f"Actor {actor_id}, Game {episode_num}: Starting token placement phase.")
+            log(LogLevel.INFO, f"Act {actor_id}, Gm {episode_num}: Starting token placement phase.")
             # Per game, all seats: heuristic placement, except a random fraction kept as a
             # control group (and so analyze_placements can keep measuring placement).
             _placement = ('heuristic' if getattr(args, 'placement_mode', 'random') == 'heuristic'
@@ -853,7 +853,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 # For token placement, a simple uniform random choice is much faster.
                 legal_actions = mali_ba_state.legal_actions()
                 if not legal_actions:
-                    log(LogLevel.WARN, f"Actor {actor_id}, Game {episode_num}: No legal actions in placement phase.")
+                    log(LogLevel.WARN, f"Act {actor_id}, Gm {episode_num}: No legal actions in placement phase.")
                     break
                 
                 # Use Python's random for this, as it's already seeded.
@@ -868,7 +868,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 
                 # Optional: Log the placement move
                 action_str = mali_ba_state.action_to_string(mali_ba_state.current_player(), action)
-                log(LogLevel.DEBUG, f"Actor {actor_id}, Game {episode_num}: Placing token with action '{action_str}'")
+                log(LogLevel.DEBUG, f"Act {actor_id}, Gm {episode_num}: Placing token with action '{action_str}'")
                 _setup_tokens.setdefault(mali_ba_state.current_player(), []).append(
                     action_str.replace('PlaceToken_', ''))
 
@@ -877,16 +877,16 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
 
             # One line per game for analyze_placements.py: where each seat's tokens
             # started. Placement is uniform random here, so win rate by placement is a
-            # clean (randomised) comparison. Must not contain " plays ": the remote
-            # log relay drops such lines.
+            # clean (randomised) comparison. Must not look like a move line: the remote
+            # log relay drops those (remote_actors._should_relay).
             log(LogLevel.INFO,
-                f"Actor {actor_id}, Game {episode_num}: SETUP layout={_setup_layout} "
+                f"Act {actor_id}, Gm {episode_num}: SETUP layout={_setup_layout} "
                 + (f"rules={_rules_version} " if _rules_version else "")
                 + f"placement={_placement} tokens "
                 + " ".join(f"P{p}=" + ";".join(_setup_tokens.get(p, []))
                            for p in range(game.num_players())))
 
-        log(LogLevel.INFO, f"Actor {actor_id}, Game {episode_num}: Starting main play phase.")
+        log(LogLevel.INFO, f"Act {actor_id}, Gm {episode_num}: Starting main play phase.")
         move_count = 0
         early_terminated = False
         _declining_best = []   # max(val) from last 2 value checks at move >= 360
@@ -895,7 +895,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
         _no_kill = (random.random() < _nk_thresh) if _nk_thresh > 0.0 else False
         if _no_kill:
             log(LogLevel.INFO,
-                f"Actor {actor_id}, Game {episode_num}: NO-KILL game (thresh={_nk_thresh:.2f}).")
+                f"Act {actor_id}, Gm {episode_num}: NO-KILL game (thresh={_nk_thresh:.2f}).")
 
         # --- Replay file initialisation ---
         _replay_n = getattr(args, 'replay_game_n', 0)
@@ -921,7 +921,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                     replay_file.write(f"[setup]\n{_setup_json}\n")
                 except Exception as _e:
                     log(LogLevel.WARN,
-                        f"Actor {actor_id}: Could not open replay temp file: {_e}")
+                        f"Act {actor_id}: Could not open replay temp file: {_e}")
                     if replay_file:
                         try: replay_file.close()
                         except: pass
@@ -963,7 +963,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                         _clear_winner = any(v > _cwt for v in _val)
                     except Exception as _ve:
                         log(LogLevel.WARN,
-                            f"Actor {actor_id}: Value head check failed: {_ve}")
+                            f"Act {actor_id}: Value head check failed: {_ve}")
                 if move_count >= _hm1 and _val is not None:
                     if move_count >= _hm3:
                         _thresh = getattr(args, 'hopeless_thresh3', 0.30)
@@ -977,7 +977,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                     _nw_exempt = _near_win and _nw_override
                     _exempt = 'near_win' if _nw_exempt else ('clear_winner' if _clear_winner else None)
                     log(LogLevel.INFO,
-                        f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                        f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                         f"Value check: {[f'{v:.3f}' for v in _val]} "
                         f"(thresh={_thresh:.2f}"
                         f"{f', exempt={_exempt}' if _exempt else ''})")
@@ -989,11 +989,11 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                         )
                         if _no_kill:
                             log(LogLevel.INFO,
-                                f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                                f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                                 f"NO-KILL — would have terminated: {_msg}.")
                         else:
                             log(LogLevel.INFO,
-                                f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                                f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                                 f"Early termination — {_msg}.")
                             early_terminated = True
                             break
@@ -1018,11 +1018,11 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                             )
                             if _no_kill:
                                 log(LogLevel.INFO,
-                                    f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                                    f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                                     f"NO-KILL — would have terminated: {_msg}.")
                             else:
                                 log(LogLevel.INFO,
-                                    f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                                    f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                                     f"Early termination — {_msg}.")
                                 early_terminated = True
                                 break
@@ -1040,28 +1040,28 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                             )
                             if _no_kill:
                                 log(LogLevel.INFO,
-                                    f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                                    f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                                     f"NO-KILL — would have terminated: {_msg}.")
                             else:
                                 log(LogLevel.INFO,
-                                    f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                                    f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                                     f"Early termination — near_win stalled, max value below {_sthr:.2f} "
                                     f"{_msg}.")
                                 early_terminated = True
                                 break
                 elif move_count >= 200 and _val is not None:
                     log(LogLevel.INFO,
-                        f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                        f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                         f"Value check: {[f'{v:.3f}' for v in _val]} (monitoring)")
                 # No-near-win termination past move threshold (protected if a clear winner exists)
                 if not _near_win and not _clear_winner and move_count >= getattr(args, 'early_termination_move', 380):
                     if _no_kill:
                         log(LogLevel.INFO,
-                            f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                            f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                             f"NO-KILL — would have terminated: no near-win after threshold.")
                     else:
                         log(LogLevel.INFO,
-                            f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                            f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                             f"Early termination — no near-win after threshold.")
                         early_terminated = True
                         break
@@ -1084,7 +1084,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                     if _mrel is not None:
                         _ext_val = _mrel.to_abs(_ext_val, player)
                 except Exception as _ve:
-                    log(LogLevel.WARN, f"Actor {actor_id}: Extension value check failed: {_ve}")
+                    log(LogLevel.WARN, f"Act {actor_id}: Extension value check failed: {_ve}")
                 _ext_leader_val = max(_ext_val) if _ext_val is not None else None
                 _val_str = f'{_ext_leader_val:.3f}' if _ext_leader_val is not None else 'N/A'
                 _ext_cwt = getattr(args, 'clear_winner_thresh', 0.35)
@@ -1097,7 +1097,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                         'clear_winner' if _ext_clear_winner else '',
                     ]))
                     log(LogLevel.INFO,
-                        f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                        f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                         f"Extension — continuing {_ext_moves} more moves "
                         f"({_why}, max_val={_val_str} > {_ext_thresh:.2f})")
                 else:
@@ -1105,7 +1105,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                     if (_ext_near_win or _ext_clear_winner) and (_ext_leader_val is None or _ext_leader_val <= _ext_thresh):
                         _reason += f" <= {_ext_thresh:.2f}"
                     log(LogLevel.INFO,
-                        f"Actor {actor_id}, Game {episode_num}, Move {move_count}: "
+                        f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: "
                         f"Early termination — base max reached, no qualifying extension ({_reason})")
                     early_terminated = True
                     break
@@ -1190,7 +1190,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 root = bot.mcts_search(state)
             except Exception as e:
                 import traceback
-                log(LogLevel.ERROR, f"Actor {actor_id}, Game {episode_num}, Move {move_count}: MCTS search crashed!")
+                log(LogLevel.ERROR, f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: MCTS search crashed!")
                 log(LogLevel.ERROR, f"  Player: {player}, Phase: {pyspiel.mali_ba.downcast_state(state).current_phase()}")
                 log(LogLevel.ERROR, f"  Legal actions: {state.legal_actions()}")
                 log(LogLevel.ERROR, f"  Error: {e}")
@@ -1216,14 +1216,14 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
             # ** Create the action map for this state **
             legal_actions = state.legal_actions()
             if not legal_actions:
-                log(LogLevel.WARN, f"Actor {actor_id} found no legal actions for a non-terminal state. Breaking game loop.")
+                log(LogLevel.WARN, f"Act {actor_id} found no legal actions for a non-terminal state. Breaking game loop.")
                 break
             #===============================================================
             # DEBUG to see what choices the bot has
             #===============================================================
             if getattr(args, 'debug', False) and move_count < 20 and player >= 0:  # Only debug first moves
                 #legal_actions = state.legal_actions()
-                log(LogLevel.INFO, f"Actor {actor_id}, Game {episode_num}, Move {move_count}: DEBUG")
+                log(LogLevel.INFO, f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: DEBUG")
                 log(LogLevel.INFO, f"  Legal actions ({len(legal_actions)}): {legal_actions[:10]}...")  # Show first 10
                 
                 # Get neural network predictions
@@ -1383,7 +1383,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
             
             if action != pyspiel.INVALID_ACTION:
                 action_str = state.action_to_string(player, action)
-                log(LogLevel.INFO, f"Actor {actor_id}, Game {episode_num}, Move {move_count}: Player {player} plays '{action_str}'")
+                log(LogLevel.INFO, f"Act {actor_id}, Gm {episode_num}, Mv {move_count}: Plyr {player}: '{action_str}'")
 
             if action == pyspiel.INVALID_ACTION: break
 
@@ -1410,7 +1410,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                         f"[move{replay_move_num}]\naction={action_str}\nstate={_sj}\n")
                 except Exception as _e:
                     log(LogLevel.WARN,
-                        f"Actor {actor_id}: Replay write failed at move {replay_move_num}: {_e}")
+                        f"Act {actor_id}: Replay write failed at move {replay_move_num}: {_e}")
             _t_replay += time.perf_counter() - _t0
             move_count += 1
             _t_move_all += time.perf_counter() - _t_iter0
@@ -1420,7 +1420,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
         def _pc(x):
             return f"{100.0*x/_t_move_all:.1f}%" if _t_move_all > 0 else "n/a"
         log(LogLevel.INFO,
-            f"Actor {actor_id}, Game {episode_num}: TIME BREAKDOWN \u2014 "
+            f"Act {actor_id}, Gm {episode_num}: TIME BREAKDOWN \u2014 "
             f"total={_t_move_all:.0f}s "
             f"search={_t_search:.0f}s({_pc(_t_search)}) "
             f"obs={_t_obs:.0f}s({_pc(_t_obs)}) "
@@ -1433,14 +1433,14 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
 
         _cache_hits, _cache_misses, _cache_rate = evaluator.cache_stats()
         log(LogLevel.INFO,
-            f"Actor {actor_id}, Game {episode_num}: SEARCH COST — "
+            f"Act {actor_id}, Gm {episode_num}: SEARCH COST — "
             f"moves={move_count} (full={_n_full_moves}, fast={_n_fast_moves}) "
             f"sims={_total_sims} "
             f"nn_evals={_cache_misses} cache_hits={_cache_hits} "
             f"hit_rate={_cache_rate:.3f} route_exempt={_n_route_exempt}")
         if _prune_raw:
             log(LogLevel.INFO,
-                f"Actor {actor_id}, Game {episode_num}: POLICY TARGET PRUNING — kept "
+                f"Act {actor_id}, Gm {episode_num}: POLICY TARGET PRUNING — kept "
                 f"{_prune_kept}/{_prune_raw} recorded visits ({100.0 * _prune_kept / _prune_raw:.1f}%)")
 
         # Close replay file before classification (must be closed before rename on some OSes)
@@ -1459,12 +1459,12 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 except FileNotFoundError:
                     pass
             log(LogLevel.INFO,
-                f"Actor {actor_id}, Game {episode_num}: Discarded after {move_count} moves (early termination).")
+                f"Act {actor_id}, Gm {episode_num}: Discarded after {move_count} moves (early termination).")
             continue
 
         returns = state.returns()
         near_win_flag = False
-        finished_msg = f"Actor {actor_id}, Game {episode_num}: FINISHED (non-terminal exit) in {move_count} moves. heuristic_weight={job_heuristic_weight:.3f}"
+        finished_msg = f"Act {actor_id}, Gm {episode_num}: FINISHED (non-terminal exit) in {move_count} moves. heuristic_weight={job_heuristic_weight:.3f}"
         if state.is_terminal():
             mali_ba_state_terminal = pyspiel.mali_ba.downcast_state(state)
             reason = mali_ba_state_terminal.get_game_end_reason()
@@ -1472,13 +1472,13 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
             try:
                 near_win_flag = mali_ba_state_terminal.is_near_win(args.near_win_rare_regions)
             except Exception as e:
-                log(LogLevel.WARN, f"Actor {actor_id}: is_near_win check failed: {e}")
+                log(LogLevel.WARN, f"Act {actor_id}: is_near_win check failed: {e}")
 
             winner_str = "Tie/Draw" # Default
             max_return = max(returns)
             if max_return >= 1.0:
                 winner_player_id = returns.index(max_return)
-                winner_str = f"Player {winner_player_id}"
+                winner_str = f"Plyr {winner_player_id}"
             elif reason == "Max game length reached":
                  winner_str = "Tie/Draw (Max Length)"
 
@@ -1508,11 +1508,11 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                             try:
                                 os.rename(replay_temp_path, _fpath)
                                 log(LogLevel.INFO,
-                                    f"Actor {actor_id}: Saved replay → {_fname}")
+                                    f"Act {actor_id}: Saved replay → {_fname}")
                                 replay_temp_path = None
                             except Exception as _e:
                                 log(LogLevel.WARN,
-                                    f"Actor {actor_id}: Failed to save replay: {_e}")
+                                    f"Act {actor_id}: Failed to save replay: {_e}")
 
             # --- BEGIN intermediate rewards calculation ---
             try:
@@ -1533,14 +1533,14 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                 formatted_rewards = [f"{r:.4f}" for r in total_intermediate_rewards]
 
             except Exception as e:
-                log(LogLevel.WARN, f"Actor {actor_id}, Game {episode_num}: Failed to generate reward summary. Error: {e}")
+                log(LogLevel.WARN, f"Act {actor_id}, Gm {episode_num}: Failed to generate reward summary. Error: {e}")
             # --- END intermediate rewards calculation ---
             
             finished_msg = (
-                f"Actor {actor_id}, Game {episode_num}: FINISHED in {move_count} moves. "
+                f"Act {actor_id}, Gm {episode_num}: FINISHED in {move_count} moves. "
                 f"heuristic_weight={job_heuristic_weight:.3f}. "
                 f"Winner: {winner_str}. Reason: '{reason}'. "
-                f"Triggered by: Player {trigger_player}. Final Returns: {returns}. "
+                f"Triggered by: Plyr {trigger_player}. Final Returns: {returns}. "
                 f"Intermediate Rewards: [{', '.join(formatted_rewards)}], "
                 f"Rewarded Steps: {non_zero_reward_steps}"
                 + points_lost_text(mali_ba_state_terminal)
@@ -1568,7 +1568,7 @@ def actor_process(actor_id, game_params, args, job_queue, result_queue, games_pe
                                   for i, step in enumerate(episode_trajectory)]
         result_queue.put((episode_trajectory, returns, finished_msg, near_win_flag))
 
-    log(LogLevel.INFO, f"Actor {actor_id} completed its quota of {games_per_actor} games and is terminating.")
+    log(LogLevel.INFO, f"Act {actor_id} completed its quota of {games_per_actor} games and is terminating.")
 
 def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue, games_per_actor):
     """
@@ -1588,10 +1588,10 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
     tf.config.set_visible_devices([], 'GPU')
     if getattr(args, 'debug', False):
         pyspiel.mali_ba.set_log_level(pyspiel.mali_ba.LogLevel.DEBUG)
-    log(LogLevel.INFO, f"Heuristic Actor {actor_id} started (CPU-only).")
+    log(LogLevel.INFO, f"Heuristic Act {actor_id} started (CPU-only).")
 
     # --- Create ONE game object for the lifetime of the actor ---
-    log(LogLevel.INFO, f"Heuristic Actor {actor_id}: Initializing its game instance.")
+    log(LogLevel.INFO, f"Heuristic Act {actor_id}: Initializing its game instance.")
     game = pyspiel.load_game(args.game_name, game_params)
     from mali_ba.training_utils import MoverRelative
     _mrel_h = (MoverRelative(game.observation_tensor_shape()[0], game.num_players())
@@ -1645,7 +1645,7 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
                 action = random.choice(legal_actions)
             mali_ba_state.apply_action(action)
         
-        log(LogLevel.INFO, f"Heuristic Actor {actor_id}, Game {episode_num}: Starting main play phase.")
+        log(LogLevel.INFO, f"Heuristic Act {actor_id}, Gm {episode_num}: Starting main play phase.")
         move_count = 0
 
         # Main heuristic-driven play loop
@@ -1663,7 +1663,7 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
             # Get the action from the C++ heuristic
             action = mali_ba_state.select_heuristic_random_action()
             if action == pyspiel.INVALID_ACTION:
-                log(LogLevel.WARN, f"Heuristic Actor {actor_id} received invalid action. Breaking.")
+                log(LogLevel.WARN, f"Heuristic Act {actor_id} received invalid action. Breaking.")
                 break
                 
             # Get the weights for ALL legal actions
@@ -1714,7 +1714,7 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
         # # DEBUG Log the action distribution with names
         # action_summary = {action_names.get(action, f"action_{action}"): count 
         #                  for action, count in action_counts.items()}
-        # log(LogLevel.DEBUG, f"Heuristic Actor {actor_id}, Game {episode_num}: Action distribution: {action_summary}")
+        # log(LogLevel.DEBUG, f"Heuristic Act {actor_id}, Gm {episode_num}: Action distribution: {action_summary}")
 
 
         terminal_state = pyspiel.mali_ba.downcast_state(state)
@@ -1723,7 +1723,7 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
         winner_str = "Tie/Draw"
         max_return = max(returns)
         if max_return >= 1.0:
-            winner_str = f"Player {list(returns).index(max_return)}"
+            winner_str = f"Plyr {list(returns).index(max_return)}"
 
         # Summarise intermediate rewards from the trajectory
         try:
@@ -1737,13 +1737,13 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
                     total_intermediate_rewards[i] += reward_vector[i]
             formatted_rewards = [f"{r:.4f}" for r in total_intermediate_rewards]
         except Exception as e:
-            log(LogLevel.WARN, f"Heuristic Actor {actor_id}, Game {episode_num}: Failed to generate reward summary. Error: {e}")
+            log(LogLevel.WARN, f"Heuristic Act {actor_id}, Gm {episode_num}: Failed to generate reward summary. Error: {e}")
             formatted_rewards = []
             non_zero_reward_steps = 0
 
         finished_msg = (
-            f"Heuristic Actor {actor_id}, Game {episode_num}: FINISHED in {move_count} moves. "
-            f"Winner: {winner_str}. Reason: '{reason}'. Triggered by: Player {trigger_player}. "
+            f"Heuristic Act {actor_id}, Gm {episode_num}: FINISHED in {move_count} moves. "
+            f"Winner: {winner_str}. Reason: '{reason}'. Triggered by: Plyr {trigger_player}. "
             f"Final Returns: {list(returns)}. "
             f"Intermediate Rewards: [{', '.join(formatted_rewards)}], "
             f"Rewarded Steps: {non_zero_reward_steps}"
@@ -1765,7 +1765,7 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
                                     if r.active and int(r.owner) == p + 1)
                 rare_str = " ".join(f"{k}:{v}" for k, v in rare_goods.items() if v > 0)
                 log(LogLevel.INFO,
-                    f"[HEURISTIC_DIAG] Player {p}"
+                    f"[HEURISTIC_DIAG] Plyr {p}"
                     f" | unique_rare={unique_rare}"
                     f" routes={active_routes}"
                     f" common_goods={total_common}"
@@ -1781,10 +1781,10 @@ def heuristic_actor_process(actor_id, game_params, args, job_queue, result_queue
         try:
             near_win_flag = terminal_state.is_near_win(args.near_win_rare_regions)
         except Exception as e:
-            log(LogLevel.WARN, f"Heuristic Actor {actor_id}: is_near_win check failed: {e}")
+            log(LogLevel.WARN, f"Heuristic Act {actor_id}: is_near_win check failed: {e}")
         result_queue.put((temp_trajectory, returns, finished_msg, near_win_flag))
 
-    log(LogLevel.INFO, f"Heuristic Actor {actor_id} completed its quota and is terminating.")
+    log(LogLevel.INFO, f"Heuristic Act {actor_id} completed its quota and is terminating.")
 
 
 def compute_heuristic_weight(mcts_games, args):
@@ -1837,7 +1837,7 @@ def log_game_outcome_debug(total_games_processed, returns, game_length, max_game
         if any(r > 0 for r in returns):  # Someone won
             winner = returns.index(max(returns))
             #discounted_win = 1.0 - (length_penalty_ratio ** 1.5)
-            log(LogLevel.INFO, f"  DECISIVE GAME: Player {winner} won in {game_length} moves")
+            log(LogLevel.INFO, f"  DECISIVE GAME: Plyr {winner} won in {game_length} moves")
             log(LogLevel.INFO, f"    Return: {returns[winner]:.3f} ")
         elif any(r == 0 for r in returns):  # Draw
             log(LogLevel.INFO, f"  DRAW GAME: {game_length} moves, all players get penalty")
@@ -2325,7 +2325,7 @@ def main(args):
             # including remote actors whose subprocess stdout goes to the laptop.
             log(LogLevel.INFO, finished_msg)
             # Record the arrival for remote watchdogs (see queue_server.RemoteStatus).
-            _m_aid = re.search(r'Actor (\d+),', finished_msg)
+            _m_aid = re.search(r'Act(?:or)? (\d+),', finished_msg)
             if _m_aid:
                 _aid = int(_m_aid.group(1))
                 if remote_status is not None:
@@ -2518,7 +2518,7 @@ def main(args):
 
             # Debug logging for first few games
             if total_games_processed <= 5:
-                log(LogLevel.INFO, f"Game {total_games_processed} debug:")
+                log(LogLevel.INFO, f"Gm {total_games_processed} debug:")
                 log(LogLevel.INFO, f"  Returns: {returns}")
 
             # # Create training experiences with proper value targets

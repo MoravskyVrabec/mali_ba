@@ -7,15 +7,15 @@ Usage: python routes_pp.py train_runD042.log
 """
 import re, sys, statistics as st
 from collections import defaultdict, Counter
-RE_PLAY = re.compile(r"Actor (\d+), Game (\d+), Move (\d+): Player (\d+) plays 'DeclareRoute")
-RE_FIN = re.compile(r"Actor (\d+), Game (\d+): FINISHED in (\d+) moves.*?Reason: '([^']*)'")
+RE_PLAY = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+), (?:Move|Mv) (\d+): (?:Player|Plyr) (\d+)(?: plays|:) 'DeclareRoute")
+RE_FIN = re.compile(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+): FINISHED in (\d+) moves.*?Reason: '([^']*)'")
 cur = defaultdict(Counter); per_player = []; per_game_max = []; reasons = []
 for line in open(sys.argv[1], errors="replace"):
     if "DeclareRoute" in line:
         m = RE_PLAY.search(line)
         if m: cur[(m[1], m[2])][int(m[4])] += 1
     elif "Starting token placement" in line:
-        m = re.search(r"Actor (\d+), Game (\d+)", line)
+        m = re.search(r"(?:Actor|Act) (\d+), (?:Game|Gm) (\d+)", line)
         if m: cur.pop((m[1], m[2]), None)
     elif "FINISHED in" in line:
         m = RE_FIN.search(line)

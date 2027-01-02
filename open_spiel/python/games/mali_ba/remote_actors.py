@@ -37,6 +37,7 @@ Usage
 import argparse
 import multiprocessing as mp
 import os
+import re
 import sys
 import time
 import types
@@ -45,7 +46,7 @@ import types
 # from the relay to keep the desktop log uncluttered.  Remove entries here if
 # you ever need those lines in the desktop log.
 _LOG_FILTER_SUBSTRINGS = [
-    ' plays ',       # per-move "Player X plays action Y" lines
+    ' plays ',       # per-move "Player X plays action Y" lines (old wording)
     'plays action',
 ]
 
@@ -58,7 +59,13 @@ _RECONNECT_WINDOW_S = 30 * 60   # after a restart, keep retrying the connection 
 _STOPPED_EXIT = 3               # actor exit code: it received the trainer's stop sentinel
 
 
+# Per-move lines since 2027-01-02: "Act 283, Gm 4025, Mv 84: Plyr 0: 'MancalaDir_2'".
+_RE_PLAY_LINE = re.compile(r"Mv \d+: Plyr \d+: '")
+
+
 def _should_relay(line):
+    if _RE_PLAY_LINE.search(line):
+        return False
     for frag in _LOG_FILTER_SUBSTRINGS:
         if frag in line:
             return False
@@ -483,7 +490,7 @@ def main():
                 if freed is not None:
                     inference_free_slots.append(freed)
                 if p.exitcode == _STOPPED_EXIT:
-                    print(f"[Remote] Actor {aid} received the trainer's stop signal. "
+                    print(f"[Remote] Act {aid} received the trainer's stop signal. "
                           f"The run is over: stopping all actors.", flush=True)
                     shutdown()
                     print("[Remote] All actors stopped.")
@@ -491,7 +498,7 @@ def main():
                 if p.exitcode != 0 and not trainer_reachable():
                     restart(f"actor {aid} exited (code {p.exitcode}) and the trainer at "
                             f"{args.server_host}:{args.server_port} is not reachable")
-                print(f"[Remote] Actor {aid} finished, respawning...", flush=True)
+                print(f"[Remote] Act {aid} finished, respawning...", flush=True)
                 spawn()
             if inference_arena is not None and time.time() - last_stat >= 300:
                 st = inference_arena.stats()

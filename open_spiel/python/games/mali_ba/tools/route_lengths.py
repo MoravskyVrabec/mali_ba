@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 
 import pyspiel
 
-from mali_ba.replay_games import (RE_FINISHED, RE_KEY, RE_PLAY, RE_SETUP, ReplayMismatch,
+from mali_ba.replay_games import (RE_FINISHED, RE_KEY, RE_PLAY, RE_SETUP, ReplayMismatch, is_play_line,
                                   apply_string)
 
 DIRS = [(1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1)]
@@ -112,7 +112,7 @@ def main():
     t0 = time.time()
     with open(args.log, errors="replace") as f:
         for line in f:
-            if " plays '" in line:
+            if is_play_line(line):
                 m = RE_PLAY.search(line)
                 if m:
                     moves[(m[1], m[2])].append((int(m[4]), m[5]))

@@ -17,7 +17,7 @@ Usage (from open_spiel, PYTHONPATH=build/python:.:open_spiel/python/games):
 import sys,json,re,time
 from collections import defaultdict,Counter
 import pyspiel
-from mali_ba.replay_games import RE_KEY,RE_PLAY,RE_SETUP,RE_FINISHED,apply_string,ReplayMismatch
+from mali_ba.replay_games import RE_KEY,RE_PLAY,RE_SETUP,RE_FINISHED,apply_string,is_play_line,ReplayMismatch
 M=pyspiel.mali_ba
 M.set_log_level(M.LogLevel.WARN)
 log,ini,out,N=sys.argv[1],sys.argv[2],sys.argv[3],int(sys.argv[4])
@@ -94,7 +94,7 @@ def replay(setup,tokens,moves):
 setups,moves={},defaultdict(list);recs=[];fail=Counter();t0=time.time();dbg=None
 games=[]
 for line in open(log,errors="replace"):
-    if " plays '" in line:
+    if is_play_line(line):
         m=RE_PLAY.search(line)
         if m: moves[(m[1],m[2])].append((int(m[4]),m[5]))
     elif "Starting token placement" in line:

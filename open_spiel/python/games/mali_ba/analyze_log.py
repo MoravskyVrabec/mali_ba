@@ -12,11 +12,11 @@ from datetime import datetime
 # ── regex patterns ────────────────────────────────────────────────────────────
 
 RE_FINISHED = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] (Heuristic )?Actor (\d+), Game (\d+): '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] (Heuristic )?(?:Actor|Act) (\d+), (?:Game|Gm) (\d+): '
     r'FINISHED in (\d+) moves\. '
     r'(?:heuristic_weight=[\d.]+\. )?'
     r'Winner: ([^.]+)\. Reason: \'([^\']+)\'\. '
-    r'Triggered by: Player ([-\d]+)\. Final Returns: \[([^\]]+)\]'
+    r'Triggered by: (?:Player|Plyr) ([-\d]+)\. Final Returns: \[([^\]]+)\]'
     r'(?:\.? ?Intermediate Rewards: \[([^\]]+)\], Rewarded Steps: (\d+))?'
 )
 # Under traders_shortfall_points: the points each player lost for missing meeples.
@@ -64,7 +64,7 @@ RE_BUFFER_STATE = re.compile(
 # Logs before 2026-10-01 say "MCTS-natural" for what is now the timeout pool (which
 # then also held Timbuktu wins); later logs say "MCTS-timeout" and add "MCTS-timbuktu".
 RE_HEURISTIC_GUIDANCE = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] (?:Actor|Act) (\d+), (?:Game|Gm) (\d+): '
     r'heuristic_guidance_weight=([\d.]+)'
 )
 RE_TRAINER_LOSS = re.compile(
@@ -77,31 +77,31 @@ RE_TOP_ACTION = re.compile(
     r"MCTS top visits: \['([^:]+): \d+ visits'"
 )
 RE_EARLY_TERM_REASON = re.compile(
-    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+), Move (\d+): '
+    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] (?:Actor|Act) (\d+), (?:Game|Gm) (\d+), (?:Move|Mv) (\d+): '
     r'Early termination — (.+)\.'
 )
 RE_EARLY_TERM_DISCARDED = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] (?:Actor|Act) (\d+), (?:Game|Gm) (\d+): '
     r'Discarded after (\d+) moves \(early termination\)\.'
 )
 RE_NO_KILL_GAME = re.compile(
-    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): '
+    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] (?:Actor|Act) (\d+), (?:Game|Gm) (\d+): '
     r'NO-KILL game \(thresh=([\d.]+)\)\.'
 )
 RE_NO_KILL_WOULD = re.compile(
-    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+), Move (\d+): '
+    r'\d{8}-\d{6} \[INFO\] \[Py(?:thon)?:0\] (?:Actor|Act) (\d+), (?:Game|Gm) (\d+), (?:Move|Mv) (\d+): '
     r'NO-KILL — would have terminated: (.+)\.'
 )
 RE_OVERSAMPLE_THRESH = re.compile(
     r'Oversampling threshold set to (\d+)|Oversampling disabled'
 )
 RE_SEARCH_COST = re.compile(
-    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] Actor (\d+), Game (\d+): SEARCH COST — '
+    r'(\d{8}-\d{6}) \[INFO\] \[Py(?:thon)?:0\] (?:Actor|Act) (\d+), (?:Game|Gm) (\d+): SEARCH COST — '
     r'moves=(\d+) \(full=(\d+), fast=(\d+)\) sims=(\d+) '
     r'nn_evals=(\d+) cache_hits=(\d+) hit_rate=([\d.]+)'
 )
 RE_VALUE_CHECK = re.compile(
-    r'\[Py(?:thon)?:\d+\] Actor (\d+), Game (\d+), Move (\d+): '
+    r'\[Py(?:thon)?:\d+\] (?:Actor|Act) (\d+), (?:Game|Gm) (\d+), (?:Move|Mv) (\d+): '
     r'Value check: \[([^\]]+)\] '
     r'\((?:thresh=([-\d.]+)(?:, (?:exempt=(\w+)|(clear winner)))?|monitoring)\)'
 )
@@ -685,7 +685,13 @@ def print_sample_reuse(data, batch_size_arg=None):
               f'({per_step:,.1f} new experiences per step is below the '
               f'{batch//2} threshold, so train_interval_seconds sets the pace)')
         print(f'    → as self-play gets faster, reuse drops rather than steps rising.')
-        print(f'      Lower train_interval_seconds to convert speedup into gradient steps.')
+        if total < 10000:
+            print(f'      Early in a run reuse reads high: steps start at once, games finish later.')
+        elif drawn / total < 2.5:
+            print(f'      Reuse is low: a lower train_interval_seconds gives more gradient steps.')
+        elif drawn / total > 5:
+            print(f'      Reuse is high (D008 got weaker at 5.5x): consider a higher '
+                  f'train_interval_seconds.')
     else:
         print(f'  Training cadence          : DATA-bound  '
               f'(new experiences exceed the {batch//2} threshold, '
